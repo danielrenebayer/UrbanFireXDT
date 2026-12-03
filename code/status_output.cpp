@@ -5,6 +5,7 @@
 #include <sstream>
 
 #include "global.h"
+#include "optimization_unit_general.hpp"
 #include "output.h"
 
 // Define static members
@@ -99,19 +100,19 @@ void StatusOutput::status_updater() {
             current_status += to_string( time_diff );
             current_status += "s - ";
             current_status += "Number of optimization calls = ";
-            current_status += to_string( ControlUnit::GetTotalNumberOfOptimizationCalls() );
+            current_status += to_string( BaseOptimizedController::getOptimizationCallCount() );
             if (Global::get_max_parallel_opti_vars() > 0) {
                 current_status += " with ";
-                current_status += to_string( ControlUnit::GetCurrentNumberOfOptiVars() );
+                current_status += to_string( BaseOptimizedController::getCurrentOptimizationVariableCount() );
                 current_status += " parallel optimization variables";
             }
             current_status += "\r";
             //
             ofstream ofs("/tmp/simulation-status.txt", std::ofstream::out);
             ofs << "Time since simulation start  = " << to_string( time_diff ) << "s\n";
-            ofs << "Number of optimization calls = " << to_string( ControlUnit::GetTotalNumberOfOptimizationCalls() ) << "\n";
+            ofs << "Number of optimization calls = " << to_string( BaseOptimizedController::getOptimizationCallCount() ) << "\n";
             if (Global::get_max_parallel_opti_vars() > 0) {
-                ofs << "Number of parallel optimization vars     = " << to_string( ControlUnit::GetCurrentNumberOfOptiVars() ) << "\n";
+                ofs << "Number of parallel optimization vars     = " << to_string( BaseOptimizedController::getCurrentOptimizationVariableCount() ) << "\n";
             }
             ofs << "ControlUnit::GetNumberOfCUsWithSimCompPV = " << to_string( ControlUnit::GetNumberOfCUsWithSimCompPV()  ) << "\n";
             ofs << "ControlUnit::GetNumberOfCUsWithSimCompHP = " << to_string (ControlUnit::GetNumberOfCUsWithSimCompHP() ) << "\n";

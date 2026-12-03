@@ -202,8 +202,8 @@ class BaseOptimizedController {
             const std::list<double>* max_PV_power_per_section_kWp
         );
 
-        static unsigned long getOptimizationCallCount();
-        static unsigned long getCurrentOptimizationVariableCount();
+        static unsigned long getOptimizationCallCount(); ///< Total solver calls, excluding cache hits
+        static unsigned long getCurrentOptimizationVariableCount(); ///< Estimated variables in active solves when the parallel variable limit is enabled
 
     protected:
         virtual const std::string& solverCacheVersion() const = 0;

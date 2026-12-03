@@ -377,8 +377,6 @@ class ControlUnit : BaseUnit<ControlUnit> {
         static size_t GetNumberOfCUsWithSimCompEV();        ///< Returns the number of control units that hold a simulatively added (private) EV charging stations
         static double GetAllSimCompBatteriesCharge_kWh();   ///< Returns the charge of all simulatively added battery storage systems at the current ts
         static double GetAllSimCompBatteriesCapacity_kWh(); ///< Returns the capacity of all simulatively added battery storage systems
-        static unsigned long GetTotalNumberOfOptimizationCalls()  { return BaseOptimizedController::getOptimizationCallCount(); } ///< Returns the total number of calls of an optimizer up to now
-        static unsigned long GetCurrentNumberOfOptiVars()         { return BaseOptimizedController::getCurrentOptimizationVariableCount();  } ///< Returns the current number of variables used in the currently running (parallel) optimizations. Only set if program option 'max-parallel-opti-vars' is set, i.e., Global::get_max_parallel_opti_vars() > 0.
         // 3. modifiers for all created objects
         static void PreprocessEVData(); ///< Preprocesses EV data (min/max consumption until a given ts, states, ...) for all EVs
         static void ResetAllInternalStates();
