@@ -66,12 +66,13 @@ This project requires the following libraries to build and run:
 * **libboost-dev:** For parsing the JSON-based configuration file and the command line options
 * **libboost-program-options-dev:** Specifically for command-line option parsing
 * **libboost-json-dev:** Specifically for parsing JSON files (that are used as cache files)
+* **zlib1g-dev** for compressing cached optimization inputs and results
 * **pybind11-dev:** Exporting the simulation as python module (only required for compilation target `python_module`)
 * **python3-pybind11:** The target python module (only required for compilation target `python_module`)
 
 These dependencies can be installed on Debian/Ubuntu with:
 ```
-apt-get install libsqlite3-dev libboost-dev libboost-program-options-dev
+apt-get install libsqlite3-dev libboost-dev libboost-program-options-dev libboost-json-dev zlib1g-dev
 ```
 
 ### Requirements for optimization-based strategies

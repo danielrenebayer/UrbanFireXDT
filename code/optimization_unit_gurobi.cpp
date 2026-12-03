@@ -10,7 +10,17 @@
 GRBEnv* GurobiLPController::env = NULL;
 
 
-bool GurobiLPController::updateController(
+const std::string& GurobiLPController::solverCacheVersion() const {
+    static const std::string version = [] {
+        int major, minor, technical;
+        GRBversion(&major, &minor, &technical);
+        return "gurobi/" + std::to_string(major) + "." + std::to_string(minor) + "." + std::to_string(technical);
+    }();
+    return version;
+}
+
+bool GurobiLPController::solve(
+    const SolverSettings& settings,
     const unsigned long ts,
     double max_p_bs_kW,
     double max_e_bs_kWh,
@@ -36,7 +46,7 @@ bool GurobiLPController::updateController(
         // only use the dual simplex (method=1), as barrier based methods lead to memory problems in a paralized setting
         model.set(GRB_IntParam_Method, 1);
         // create the variables
-        const unsigned int T  = Global::get_control_horizon_in_ts(); // number of time steps to consider
+        const unsigned int T  = settings.horizon; // number of time steps to consider
         const unsigned int Tp = T + 1; // required for the e_bs
         const unsigned long n_pv_sections = optimize_PV_size ? total_PV_generation_per_section_kW->size() : 0;
         std::vector<GRBVar> p_resid_eq1(T);
@@ -80,7 +90,7 @@ bool GurobiLPController::updateController(
             dim_bs_E_kWh = model.addVar(0.0, GRB_INFINITY, 0.0, GRB_CONTINUOUS, "dim_bs_E_kWh");
             dim_bs_P_kW  = model.addVar(0.0, GRB_INFINITY, 0.0, GRB_CONTINUOUS, "dim_bs_P_kW");
             // bound the battery power to the free battery capacity
-            model.addConstr( *dim_bs_P_kW * Global::get_exp_bess_E_P_ratio() == *dim_bs_E_kWh );
+            model.addConstr( *dim_bs_P_kW * settings.battery_energy_to_power_ratio == *dim_bs_E_kWh );
             // a final check
             if (current_bs_charge_kWh > 0.0) {
                 std::cerr << "Warning: current_bs_charge_kWh > 0 --> Setting this value to 0.0" << std::endl;
@@ -139,9 +149,9 @@ bool GurobiLPController::updateController(
         // Battery balance equation
         for (unsigned int t = 0; t < T; t++) {
             model.addConstr(
-                e_bs_kWh[t + 1] == e_bs_kWh[t] * (1.0 - Global::get_exp_bess_self_ds_ts()) +
-                                p_bs_in_kW[t]  * Global::get_time_step_size_in_h() * Global::get_exp_bess_effi_in() -
-                                p_bs_out_kW[t] * Global::get_time_step_size_in_h() / Global::get_exp_bess_effi_out()
+                e_bs_kWh[t + 1] == e_bs_kWh[t] * (1.0 - settings.battery_self_discharge) +
+                                p_bs_in_kW[t]  * settings.time_step_hours * settings.battery_efficiency_in -
+                                p_bs_out_kW[t] * settings.time_step_hours / settings.battery_efficiency_out
             );
         }
         // Maximum charging station power limits
@@ -169,7 +179,7 @@ bool GurobiLPController::updateController(
           }
         }
         // Power balance equation on control unit level
-        if (Global::get_controller_bs_grid_charging_mode() == global::ControllerBSGridChargingMode::GridChargingAndDischarging) {
+        if (settings.grid_charging_mode == global::ControllerBSGridChargingMode::GridChargingAndDischarging) {
             // Case A: Battery charging from grid allowed
             for (unsigned int t = 0; t < T; t++) {
                 GRBLinExpr expr_cs_p_at_t = 0.0;
@@ -181,7 +191,7 @@ bool GurobiLPController::updateController(
                                 + p_hp_kW[t]     + expr_cs_p_at_t
                                 + x_feedin_kW[t] - x_demand_kW[t] == 0);
             }
-        } else if (Global::get_controller_bs_grid_charging_mode() == global::ControllerBSGridChargingMode::OnlyGridCharging) {
+        } else if (settings.grid_charging_mode == global::ControllerBSGridChargingMode::OnlyGridCharging) {
             // Case B: Charging from the grid allowed, but no discharging into the grid possible
             std::vector<GRBVar> p_bs_in_kW_1(T);
             std::vector<GRBVar> p_bs_in_kW_2(T);
@@ -271,7 +281,7 @@ bool GurobiLPController::updateController(
             GRBLinExpr expr_hp_summation = 0.0;
             for (unsigned int t = 0; t <= tm; t++) {
                 // heat pump: summation variable
-                expr_hp_summation += p_hp_kW[t] * Global::get_time_step_size_in_h();
+                expr_hp_summation += p_hp_kW[t] * settings.time_step_hours;
             }
             model.addConstr(e_hp_cum_kWh[tm] == expr_hp_summation);
             // heat pump balance
@@ -283,40 +293,34 @@ bool GurobiLPController::updateController(
                 GRBLinExpr expr_ev_E_cumsum = 0.0;
                 for (unsigned int t = 0; t <= tm; t++) {
                     // Upper and lower limits for 'EV cumsum E' variable already set by definition
-                    expr_ev_E_cumsum += p_ev_kW[evIdx][t] * Global::get_time_step_size_in_h();
+                    expr_ev_E_cumsum += p_ev_kW[evIdx][t] * settings.time_step_hours;
                 }
                 model.addConstr(e_ev_cum_kWh[evIdx][tm] == expr_ev_E_cumsum);
             }
         }
         // Define the objective function
         GRBLinExpr obj = 0.0;
-        if (Global::get_controller_optimization_target() == global::ControllerOptimizationTarget::ElectricityCosts) {
+        if (settings.objective == global::ControllerOptimizationTarget::ElectricityCosts) {
             for (unsigned int t = 0; t < T; t++) {
-                float current_demand_tariff = Global::get_demand_tariff();
-                if (global::eprices_local_ts != NULL && ts + t < Global::get_n_timesteps())
-                    current_demand_tariff = global::eprices_local_ts[ts - 1 + t];
-                obj += x_demand_kW[t] * current_demand_tariff - x_feedin_kW[t] * Global::get_feed_in_tariff();
+                obj += x_demand_kW[t] * settings.grid_demand_coefficients[t] - x_feedin_kW[t] * settings.feed_in_tariff;
             }
             if (optimize_PV_size) {
                 for (unsigned long sectionIdx = 0; sectionIdx < n_pv_sections; sectionIdx++) {
-                    obj += dim_pv_per_sec_kW[sectionIdx] * Global::get_annuity_factor() * Global::get_inst_cost_PV_per_kWp();
+                    obj += dim_pv_per_sec_kW[sectionIdx] * settings.annuity_factor * settings.pv_installation_cost;
                 }
             }
             if (optimize_BS_size) {
-                obj += *dim_bs_E_kWh * Global::get_annuity_factor() * Global::get_inst_cost_BS_per_kWh();
+                obj += *dim_bs_E_kWh * settings.annuity_factor * settings.battery_installation_cost;
             }
-        } else if (Global::get_controller_optimization_target() == global::ControllerOptimizationTarget::PeakLoad) {
+        } else if (settings.objective == global::ControllerOptimizationTarget::PeakLoad) {
             GRBVar max_demand_kW = model.addVar(0.0, GRB_INFINITY, 0.0, GRB_CONTINUOUS, "max_demand_kW");
             obj = max_demand_kW;
             for (unsigned int t = 0; t < T; t++) {
                 model.addConstr(x_demand_kW[t] <= max_demand_kW);
             }
-        } else /* if (Global::get_controller_optimization_target() == global::ControllerOptimizationTarget::Emissions) */ {
+        } else /* if (settings.objective == global::ControllerOptimizationTarget::Emissions) */ {
             for (unsigned int t = 0; t < T; t++) {
-                float current_emissions = Global::get_emissions_g_CO2eq_per_kWh();
-                if (global::emission_ts != NULL && ts + t < Global::get_n_timesteps())
-                    current_emissions = global::emission_ts[ts - 1 + t];
-                obj += x_demand_kW[t] * current_emissions;
+                obj += x_demand_kW[t] * settings.grid_demand_coefficients[t];
                 // TODO: What about feedin emissions? Ignore? Substract?
             }
         }

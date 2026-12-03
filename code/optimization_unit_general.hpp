@@ -8,7 +8,15 @@
 #ifndef OPTIMIZATION_UNIT_GENERAL_HPP
 #define OPTIMIZATION_UNIT_GENERAL_HPP
 
+#include <algorithm>
+#include <list>
+#include <string>
 #include <vector>
+
+namespace global {
+    enum struct ControllerBSGridChargingMode;
+    enum struct ControllerOptimizationTarget;
+}
 
 /**
  * @brief State structure for Optimization Unit.
@@ -28,6 +36,23 @@ struct OptimizationUnitState {
  */
 class BaseOptimizedController {
     protected:
+        // Coefficients shared by the solver and the persistent cache.
+        struct SolverSettings {
+            unsigned int horizon;
+            float time_step_hours;
+            float battery_self_discharge;
+            float battery_efficiency_in;
+            float battery_efficiency_out;
+            float battery_energy_to_power_ratio;
+            global::ControllerBSGridChargingMode grid_charging_mode;
+            global::ControllerOptimizationTarget objective;
+            float feed_in_tariff;
+            double annuity_factor;
+            float pv_installation_cost;
+            float battery_installation_cost;
+            std::vector<float> grid_demand_coefficients; ///< Effective demand tariff or emissions per time step
+        };
+
         const unsigned long controlUnitID; ///< ID of the connected control unit
         const unsigned long n_cars; ///< Number of EVs with the given control unit as home place
         unsigned long time_horizon;
@@ -129,7 +154,7 @@ class BaseOptimizedController {
         }
 
         /**
-         * @brief Executes the controller with all (future) states in the current horizon and stores the results the member variables BaseOptimizedController::bs_power, BaseOptimizedController::hp_power and BaseOptimizedController::ev_power.
+         * @brief Loads or solves the optimization for the current horizon and stores its commands and sizing results.
          * 
          * If parameter optimize_PV_size is set to true, the value of the parameter future_pv_generation_kW is ignored, and parameters total_PV_generation_per_section_kW and must be a valid reference.
          * Otherwise, the last two parameters are ignored.
@@ -156,7 +181,34 @@ class BaseOptimizedController {
          *
          * @return: Returns a boolean value, with true indicating if the optimization succeded, or false indicating an error (e.g., an unfeasable problem)
          */
-        virtual bool updateController(
+        bool updateController(
+            const unsigned long ts,
+            double max_p_bs_kW,
+            double max_e_bs_kWh,
+            double max_p_cs_kW,
+            double current_bs_charge_kWh,
+            const std::vector<float>& future_resid_demand_kW,
+            const std::vector<double>& future_pv_generation_kW,
+            const std::vector<double>& future_hp_shiftable_maxP,
+            const std::vector<double>& future_hp_shiftable_minP,
+            const std::vector<double>& future_hp_shiftable_maxE,
+            const std::vector<double>& future_hp_shiftable_minE,
+            const std::vector<const std::vector<double>*>* future_ev_shiftable_maxE,
+            const std::vector<const std::vector<double>*>* future_ev_shiftable_minE,
+            const std::vector<const std::vector<double>*>* future_ev_maxP,
+            const bool optimize_PV_size,
+            const bool optimize_BS_size,
+            const std::list<std::vector<double>>* total_PV_generation_per_section_kW,
+            const std::list<double>* max_PV_power_per_section_kWp
+        );
+
+        static unsigned long getOptimizationCallCount();
+        static unsigned long getCurrentOptimizationVariableCount();
+
+    protected:
+        virtual const std::string& solverCacheVersion() const = 0;
+        virtual bool solve(
+            const SolverSettings& settings,
             const unsigned long ts,
             double max_p_bs_kW,
             double max_e_bs_kWh,

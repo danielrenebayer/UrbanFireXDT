@@ -27,8 +27,10 @@ class GurobiLPController : public BaseOptimizedController {
             BaseOptimizedController(cuID, time_horizon, n_cars)
         {}
 
-        using BaseOptimizedController::updateController;
-        bool updateController(
+    private:
+        const std::string& solverCacheVersion() const override;
+        bool solve(
+                const SolverSettings& settings,
                 const unsigned long ts,
                 double max_p_bs_kW,
                 double max_e_bs_kWh,
@@ -47,8 +49,9 @@ class GurobiLPController : public BaseOptimizedController {
                 const bool optimize_BS_size,
                 const std::list<std::vector<double>>* total_PV_generation_per_section_kW,
                 const std::list<double>* max_PV_power_per_section_kWp
-            );
+            ) override;
 
+    public:
         /**
          * Initializes the global environment.
          */

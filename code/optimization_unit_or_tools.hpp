@@ -15,6 +15,9 @@
 #include "global.h"
 #include "optimization_unit_general.hpp"
 
+#include <memory>
+
+#include "ortools/base/version.h"
 #include "ortools/linear_solver/linear_solver.h"
 
 using namespace operations_research;
@@ -26,9 +29,15 @@ class ORToolsLPController : public BaseOptimizedController {
         BaseOptimizedController(cuID, time_horizon, n_cars)
     {}
 
-    using BaseOptimizedController::updateController;
-    bool updateController(
-        const unsigned long ts,
+    private:
+    const std::string& solverCacheVersion() const override {
+        static const std::string version = "ortools/scip/" + OrToolsVersionString();
+        return version;
+    }
+
+    bool solve(
+        const SolverSettings& settings,
+        const unsigned long /* ts */,
         double max_p_bs_kW,
         double max_e_bs_kWh,
         double max_p_cs_kW,
@@ -46,9 +55,9 @@ class ORToolsLPController : public BaseOptimizedController {
         const bool optimize_BS_size,
         const std::list<std::vector<double>>* total_PV_generation_per_section_kW,
         const std::list<double>* max_PV_power_per_section_kWp
-    ) {
+    ) override {
         // Initialize the solver
-        MPSolver* model = MPSolver::CreateSolver("SCIP");
+        std::unique_ptr<MPSolver> model(MPSolver::CreateSolver("SCIP"));
         //MPSolver* model = MPSolver::CreateSolver("GLOP");
         if (!model) {
                 std::cout << "SCIP solver unavailable." << std::endl;
@@ -58,7 +67,7 @@ class ORToolsLPController : public BaseOptimizedController {
         const double infinity = model->infinity();
         //
         // Create the variables
-        const unsigned int T  = Global::get_control_horizon_in_ts(); // number of time steps to consider
+        const unsigned int T  = settings.horizon; // number of time steps to consider
         const unsigned int Tp = T + 1; // required for the e_bs
         const unsigned long n_pv_sections = optimize_PV_size ? total_PV_generation_per_section_kW->size() : 0;
         std::vector<MPVariable*> p_resid_eq1(T);
@@ -73,8 +82,8 @@ class ORToolsLPController : public BaseOptimizedController {
         std::vector<MPVariable*> e_bs_kWh(Tp);
         std::vector<MPVariable*> x_demand_kW(T); // power of grid demand in kW
         std::vector<MPVariable*> x_feedin_kW(T); // power of grid feedin in kW
-        MPVariable* dim_bs_E_kWh; // the optimal BS size
-        MPVariable* dim_bs_P_kW; // the (bound) actual battery power dependent on the (free) BS dimension
+        MPVariable* dim_bs_E_kWh = nullptr; // the optimal BS size
+        MPVariable* dim_bs_P_kW = nullptr; // the (bound) actual battery power dependent on the (free) BS dimension
         std::vector<MPVariable*> dim_pv_per_sec_kW(n_pv_sections); // optimal PV size per section
         // pre-initialization in case of PV or BS optimal sizing
         if (optimize_PV_size) {
@@ -104,7 +113,7 @@ class ORToolsLPController : public BaseOptimizedController {
             // bound the battery power to the free battery capacity
             MPConstraint* const c_bs_P = model->MakeRowConstraint(0.0, 0.0, "Bound BS power to capacity.");
             c_bs_P->SetCoefficient(dim_bs_P_kW,  -1.0);
-            c_bs_P->SetCoefficient(dim_bs_E_kWh, 1.0 / Global::get_exp_bess_E_P_ratio());
+            c_bs_P->SetCoefficient(dim_bs_E_kWh, 1.0 / settings.battery_energy_to_power_ratio);
             // a final check
             if (current_bs_charge_kWh > 0.0) {
                 std::cerr << "Warning: current_bs_charge_kWh > 0 --> Setting this value to 0.0" << std::endl;
@@ -172,16 +181,16 @@ class ORToolsLPController : public BaseOptimizedController {
         // Battery balance equation
         for (unsigned int t = 0; t < T; t++) {
             /*
-            e_bs_kWh[t + 1] == e_bs_kWh[t] * (1.0 - Global::get_exp_bess_self_ds_ts()) +
-                                p_bs_in_kW[t]  * Global::get_time_step_size_in_h() * Global::get_exp_bess_effi_in() -
-                                p_bs_out_kW[t] * Global::get_time_step_size_in_h() / Global::get_exp_bess_effi_out()
+            e_bs_kWh[t + 1] == e_bs_kWh[t] * (1.0 - settings.battery_self_discharge) +
+                                p_bs_in_kW[t]  * settings.time_step_hours * settings.battery_efficiency_in -
+                                p_bs_out_kW[t] * settings.time_step_hours / settings.battery_efficiency_out
             */
             const std::string tstr = to_string(t);
             MPConstraint* const c = model->MakeRowConstraint(0.0, 0.0, "BESS balance " + tstr);
             c->SetCoefficient(e_bs_kWh[t + 1], -1.0);
-            c->SetCoefficient(e_bs_kWh[t],      1.0 - Global::get_exp_bess_self_ds_ts());
-            c->SetCoefficient(p_bs_in_kW[t],    Global::get_time_step_size_in_h() * Global::get_exp_bess_effi_in());
-            c->SetCoefficient(p_bs_out_kW[t],  -Global::get_time_step_size_in_h() / Global::get_exp_bess_effi_out());
+            c->SetCoefficient(e_bs_kWh[t],      1.0 - settings.battery_self_discharge);
+            c->SetCoefficient(p_bs_in_kW[t],    settings.time_step_hours * settings.battery_efficiency_in);
+            c->SetCoefficient(p_bs_out_kW[t],  -settings.time_step_hours / settings.battery_efficiency_out);
             // Alternative:
             // auto c = model->MakeRowConstraint(-INF, INF, "BESS balance " + tstr);
             // c->SetOffset(0.0);
@@ -217,7 +226,7 @@ class ORToolsLPController : public BaseOptimizedController {
           }
         }
         // Power balance equation on control unit level
-        if (Global::get_controller_bs_grid_charging_mode() == global::ControllerBSGridChargingMode::GridChargingAndDischarging) {
+        if (settings.grid_charging_mode == global::ControllerBSGridChargingMode::GridChargingAndDischarging) {
             // Case A: Battery charging from grid allowed
             for (unsigned int t = 0; t < T; t++) {
                 const std::string tstr = to_string(t);
@@ -232,7 +241,7 @@ class ORToolsLPController : public BaseOptimizedController {
                     c->SetCoefficient(p_ev_kW[evIdx][t], 1.0);
                 }
             }
-        } else if (Global::get_controller_bs_grid_charging_mode() == global::ControllerBSGridChargingMode::OnlyGridCharging) {
+        } else if (settings.grid_charging_mode == global::ControllerBSGridChargingMode::OnlyGridCharging) {
             // Case B: Charging from the grid allowed, but no discharging into the grid possible
             // VARIANT WITH TWO BALANCE EQUATIONS
             std::vector<MPVariable*> p_bs_in_kW_1(T);
@@ -335,7 +344,7 @@ class ORToolsLPController : public BaseOptimizedController {
             // t is the summation variable for the previous time steps
             for (unsigned int t = 0; t <= tm; t++) {
                 // heat pump: summation variable
-                c->SetCoefficient(p_hp_kW[t], Global::get_time_step_size_in_h());
+                c->SetCoefficient(p_hp_kW[t], settings.time_step_hours);
             }
             c->SetCoefficient(e_hp_cum_kWh[tm], -1.0);
         }
@@ -345,30 +354,27 @@ class ORToolsLPController : public BaseOptimizedController {
                 MPConstraint* const c = model->MakeRowConstraint(0.0, 0.0, "EV Balance " + tmstr);
                 for (unsigned int t = 0; t <= tm; t++) {
                     // Upper and lower limits for 'EV cumsum E' variable already set by definition
-                    c->SetCoefficient(p_ev_kW[evIdx][t], Global::get_time_step_size_in_h());
+                    c->SetCoefficient(p_ev_kW[evIdx][t], settings.time_step_hours);
                 }
                 c->SetCoefficient(e_ev_cum_kWh[evIdx][tm], -1.0);
             }
         }
         // Define the objective function
         MPObjective* const objective = model->MutableObjective();
-        if (Global::get_controller_optimization_target() == global::ControllerOptimizationTarget::ElectricityCosts) {
+        if (settings.objective == global::ControllerOptimizationTarget::ElectricityCosts) {
             for (unsigned int t = 0; t < T; t++) {
-                float current_demand_tariff = Global::get_demand_tariff();
-                if (global::eprices_local_ts != NULL && ts + t < Global::get_n_timesteps())
-                    current_demand_tariff = global::eprices_local_ts[ts - 1 + t];
-                objective->SetCoefficient(x_demand_kW[t],  current_demand_tariff);
-                objective->SetCoefficient(x_feedin_kW[t], -Global::get_feed_in_tariff());
+                objective->SetCoefficient(x_demand_kW[t],  settings.grid_demand_coefficients[t]);
+                objective->SetCoefficient(x_feedin_kW[t], -settings.feed_in_tariff);
             }
             if (optimize_PV_size) {
                 for (unsigned long sectionIdx = 0; sectionIdx < n_pv_sections; sectionIdx++) {
-                    objective->SetCoefficient(dim_pv_per_sec_kW[sectionIdx], Global::get_annuity_factor() * Global::get_inst_cost_PV_per_kWp());
+                    objective->SetCoefficient(dim_pv_per_sec_kW[sectionIdx], settings.annuity_factor * settings.pv_installation_cost);
                 }
             }
             if (optimize_BS_size) {
-                objective->SetCoefficient(dim_bs_E_kWh, Global::get_annuity_factor() * Global::get_inst_cost_BS_per_kWh());
+                objective->SetCoefficient(dim_bs_E_kWh, settings.annuity_factor * settings.battery_installation_cost);
             }
-        } else if (Global::get_controller_optimization_target() == global::ControllerOptimizationTarget::PeakLoad) {
+        } else if (settings.objective == global::ControllerOptimizationTarget::PeakLoad) {
             MPVariable *const max_demand_kW = model->MakeNumVar(0.0, infinity, "max_demand_kW");
             objective->SetCoefficient(max_demand_kW, 1.0);
             for (unsigned int t = 0; t < T; t++) {
@@ -376,12 +382,9 @@ class ORToolsLPController : public BaseOptimizedController {
                 c->SetCoefficient(x_demand_kW[t], 1.0);
                 c->SetCoefficient(max_demand_kW, -1.0);
             }
-        } else /* if (Global::get_controller_optimization_target() == global::ControllerOptimizationTarget::Emissions) */ {
+        } else /* if (settings.objective == global::ControllerOptimizationTarget::Emissions) */ {
             for (unsigned int t = 0; t < T; t++) {
-                float current_emissions = Global::get_emissions_g_CO2eq_per_kWh();
-                if (global::emission_ts != NULL && ts + t < Global::get_n_timesteps())
-                    current_emissions = global::emission_ts[ts - 1 + t];
-                objective->SetCoefficient(x_demand_kW[t],  current_emissions);
+                objective->SetCoefficient(x_demand_kW[t],  settings.grid_demand_coefficients[t]);
                 // TODO: What about feedin emissions? Ignore? Substract?
             }
         }
@@ -412,11 +415,6 @@ class ORToolsLPController : public BaseOptimizedController {
         if (optimize_BS_size) {
             optimal_bs_size_kWh = dim_bs_E_kWh->solution_value();
         }
-        //
-        // Cleanup
-        // done by the model itself: if (dim_bs_E_kWh != NULL) delete dim_bs_E_kWh;
-        // done by the model itself: if (dim_bs_P_kW  != NULL) delete dim_bs_P_kW;
-        delete model;
         return true;
     }
 
