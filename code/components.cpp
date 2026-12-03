@@ -1498,7 +1498,10 @@ void EVFSM::preprocessTourInformation() {
                     // BS must be full (or set to max. chargeable amount) on departure in this case
                     last_minE_value = last_maxE_value;
                     // battery SOE to 100% is known / set
-                    battery_SOE_kWh = battery_max_SOE_kWh;
+                    battery_SOE_kWh = std::min(
+                        battery_max_SOE_kWh + last_maxE_value - cumsum_E_driving_kWh,
+                        battery_max_SOE_kWh
+                    );
                 } else {
                     // set the battery SOE, in this case this value represents the MINIMUM value only
                     // charge enough to make next tour
