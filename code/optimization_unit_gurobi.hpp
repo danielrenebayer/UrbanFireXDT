@@ -15,12 +15,7 @@
 #include "global.h"
 #include "optimization_unit_general.hpp"
 
-#include "gurobi_c++.h"
-
 class GurobiLPController : public BaseOptimizedController {
-
-    private:
-        static GRBEnv* env; ///< The global gurobi environment
 
     public:
         GurobiLPController(unsigned long cuID, unsigned int time_horizon, unsigned long n_cars) :
@@ -50,17 +45,6 @@ class GurobiLPController : public BaseOptimizedController {
                 const std::list<std::vector<double>>* total_PV_generation_per_section_kW,
                 const std::list<double>* max_PV_power_per_section_kWp
             ) override;
-
-    public:
-        /**
-         * Initializes the global environment.
-         */
-        static void InitializeGurobiEnvironment();
-
-        /**
-         * Deletes all global variables.
-         */
-        static void VaccumAllStaticVariables();
 
 };
 

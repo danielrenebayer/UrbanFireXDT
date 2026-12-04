@@ -1596,13 +1596,6 @@ void ControlUnit::InitializeStaticVariables(unsigned long n_CUs) {
         st__empty_vector_for_time_horizon->clear();
         st__empty_vector_for_time_horizon->resize( Global::get_control_horizon_in_ts(), 0.0 );
     }
-    // Initialize static members
-    if (Global::get_controller_mode() != global::ControllerMode::RuleBased) {
-#ifdef USE_OR_TOOLS
-#elif USE_GUROBI
-        GurobiLPController::InitializeGurobiEnvironment();
-#endif
-    }
 }
 
 void ControlUnit::VacuumInstancesAndStaticVariables() {
@@ -1618,12 +1611,6 @@ void ControlUnit::VacuumInstancesAndStaticVariables() {
         st__empty_vector_for_time_horizon = NULL;
     }
     public_to_internal_id.clear();
-    if (Global::get_controller_mode() != global::ControllerMode::RuleBased) {
-#ifdef USE_OR_TOOLS
-#elif USE_GUROBI
-        GurobiLPController::VaccumAllStaticVariables();
-#endif
-    }
 }
 
 ControlUnit* ControlUnit::GetInstancePublicID(unsigned long public_unitID) {

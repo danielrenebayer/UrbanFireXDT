@@ -1,13 +1,39 @@
 #include "optimization_unit_gurobi.hpp"
 
+#include <memory>
+#include <mutex>
 #include <optional>
+#include <utility>
 
 #include "global.h"
 #include "optimization_unit_general.hpp"
 
 #include "gurobi_c++.h"
 
-GRBEnv* GurobiLPController::env = NULL;
+namespace {
+// Gurobi requires environment creation and destruction to be serialized.
+std::mutex gurobi_environment_mutex;
+
+class GurobiThreadEnvironment {
+    std::unique_ptr<GRBEnv> environment;
+
+public:
+    GurobiThreadEnvironment() {
+        const std::lock_guard lock(gurobi_environment_mutex);
+        auto new_environment = std::make_unique<GRBEnv>(true);
+        new_environment->set(GRB_IntParam_OutputFlag, 0);
+        new_environment->start();
+        environment = std::move(new_environment);
+    }
+
+    ~GurobiThreadEnvironment() {
+        const std::lock_guard lock(gurobi_environment_mutex);
+        environment.reset();
+    }
+
+    GRBEnv& get() const { return *environment; }
+};
+}
 
 
 const std::string& GurobiLPController::solverCacheVersion() const {
@@ -42,7 +68,9 @@ bool GurobiLPController::solve(
 )
 {
     try {
-        GRBModel model = GRBModel(*env);
+        // Reuse the environment on this thread across solves, including with work stealing.
+        thread_local GurobiThreadEnvironment environment;
+        GRBModel model(environment.get());
         // only use the dual simplex (method=1), as barrier based methods lead to memory problems in a paralized setting
         model.set(GRB_IntParam_Method, 1);
         // create the variables
@@ -376,17 +404,5 @@ bool GurobiLPController::solve(
         return false;
     }
     return true;
-}
-
-void GurobiLPController::InitializeGurobiEnvironment() {
-    env = new GRBEnv(true);
-    env->set(GRB_IntParam_OutputFlag, 0); // disable output
-    env->start();
-}
-
-void GurobiLPController::VaccumAllStaticVariables() {
-    if (env != NULL)
-        delete env;
-    env = NULL;
 }
 
