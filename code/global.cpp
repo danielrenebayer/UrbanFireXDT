@@ -182,6 +182,7 @@ string Global::output_path        = "";
 string Global::system_db_name     = "SystemStructure.db";
 string Global::ev_data_path       = "";
 string Global::cache_dir_path     = "";
+string Global::optimization_cache_dir_path;
 OutputModePerCU Global::output_mode_per_cu = OutputModePerCU::IndividualFile;
 ExpansionProfileAllocationMode Global::exp_profile_mode = ExpansionProfileAllocationMode::AsInData;
 global::CUSModeFCA Global::cu_selection_mode_fca        = global::CUSModeFCA::OrderAsInData;
@@ -259,6 +260,7 @@ void Global::InitializeStaticVariables() {
 void Global::DeleteStaticVariables() {
     delete ts_start_tm;
     delete ts_end_tm;
+    optimization_cache_dir_path.clear();
     if (Global::cu_list_for_sac_planning != NULL) {
         delete Global::cu_list_for_sac_planning;
         Global::cu_list_for_sac_planning = NULL;
@@ -1196,6 +1198,13 @@ void Global::set_cache_dir_path(const std::string* path) {
         if (Global::cache_dir_path.back() != '/') {
             Global::cache_dir_path += "/";
         }
+    }
+}
+void Global::set_optimization_cache_dir_path(const std::string& path) {
+    if (is_locked) {
+        cerr << "Optimization cache directory is already set!" << endl;
+    } else {
+        optimization_cache_dir_path = path;
     }
 }
 void Global::set_output_mode_per_cu(OutputModePerCU mode) {

@@ -319,7 +319,7 @@ bool BaseOptimizedController::updateController(
 
     const boost::uuids::name_generator_sha1 hash(boost::uuids::ns::url());
     const auto key = boost::uuids::to_string(hash(inputs.data().data(), inputs.data().size()));
-    const auto path = fs::path(Global::get_cache_dir_path()) / "optimization-results" /
+    const auto path = fs::path(Global::get_optimization_cache_dir_path()) / "optimization-results" /
         std::to_string(controlUnitID) / (std::to_string(ts) + "-" + key + ".bin.gz");
 
     const auto n_pv_sections = optimize_PV_size ? total_PV_generation_per_section_kW->size() : 0;

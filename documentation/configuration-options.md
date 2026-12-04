@@ -64,7 +64,8 @@ The JSON file holds a dictionary with three keys / sections on the top level:
 | ev data path          | string  | no       |                      |                 | Path (relative or absolute) to the EV driving profiles and other EV related data | no |
 | use emission time series ia | bool | no    | true                 |                 | Use the emission time series for electricity demand from the grid (if it is available in the data) if set to true (default) | no |
 | use prices time series ia   | bool | no    | true                 |                 | Use the electricity prices time series (if it is available in the data) if set to true (default) | no |
-| cache directory       | string  | no       | `data input path`    |                 | Directory for cached PV and HP profile allocations and optimized controller results. Optimized results are stored as compressed binary files in the `optimization-results` subdirectory. Full-horizon and rolling-horizon updates can reuse a successful result across runs and scenarios when the control unit, time step, forecasts, constraints, and solver settings match. If unset, the cache uses `data input path`. | no |
+| cache directory       | string  | no       | `data input path`    |                 | Directory for cached PV and HP profile allocations. Also the default location for the optimization cache. | no |
+| optimization cache directory | string | no  | `cache directory`    |                 | Directory for optimized controller results. Full-horizon and rolling-horizon results are stored as compressed binary files in its `optimization-results` subdirectory. Relative paths are resolved from the configuration file directory. An empty value uses `cache directory`. | no |
 
 
 ## Group 3: Settings defining the simulatively added components

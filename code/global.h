@@ -300,6 +300,7 @@ class Global {
         static const std::string& get_structure_database_name() { return system_db_name; }
         static const std::string& get_ev_data_path()            { return ev_data_path;   }
         static const std::string& get_cache_dir_path()          { return cache_dir_path_init ? cache_dir_path : input_path ; }///< Returns the path for the cache directory - it this was NOT set, it will return the default value which is the input path
+        static const std::string& get_optimization_cache_dir_path() { return optimization_cache_dir_path.empty() ? get_cache_dir_path() : optimization_cache_dir_path; }
         static global::OutputModePerCU get_output_mode_per_cu() { return output_mode_per_cu; }
         static global::ExpansionProfileAllocationMode get_exp_profile_mode() { return exp_profile_mode; }
         static global::CUSModeFCA get_cu_selection_mode_fca() { return cu_selection_mode_fca; }
@@ -403,6 +404,7 @@ class Global {
         static void set_structure_database_name(std::string* fname);
         static void set_ev_data_path(std::string* path);
         static void set_cache_dir_path(const std::string* path);
+        static void set_optimization_cache_dir_path(const std::string& path);
         static void set_output_mode_per_cu(global::OutputModePerCU mode);
         static void set_exp_profile_mode(global::ExpansionProfileAllocationMode mode);
         static void set_cu_selection_mode_fca(global::CUSModeFCA mode);
@@ -509,6 +511,7 @@ class Global {
         static std::string system_db_name; ///< String holding the name of the database that contains the system structure
         static std::string ev_data_path;   ///< reference to the string holding the path with EV related data (not required)
         static std::string cache_dir_path;
+        static std::string optimization_cache_dir_path;
         static global::OutputModePerCU output_mode_per_cu; ///< Variable storing the selected output mode per CU
         static global::ExpansionProfileAllocationMode exp_profile_mode; ///< Variable storing the selected mode for assigning profiles to PV sections or heat pumps
         static global::CUSModeFCA cu_selection_mode_fca; ///< The selected mode for selecting control units that get sim. added components

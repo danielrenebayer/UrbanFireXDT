@@ -43,10 +43,10 @@ def check_cache(binary, work):
         metrics = (results / "metrics-per-cu.csv").read_bytes()
         return sorted(commands, key=lambda command: (command["ts"], command["cuID"])), metrics
 
-    def snapshot():
+    def snapshot(root=cache):
         return {
             entry: (entry.stat().st_ino, entry.stat().st_mtime_ns)
-            for entry in cache.glob("optimization-results/*/*.bin.gz")
+            for entry in root.glob("optimization-results/*/*.bin.gz")
         }
 
     cold = run("full-cold", **FULL_HORIZON)
@@ -56,6 +56,18 @@ def check_cache(binary, work):
     assert snapshot() == initial, "A warm run replaced cache entries"
     assert run("another-scenario", **(FULL_HORIZON | {"id": 13}))[0] == cold[0]
     assert snapshot() == initial, "A different scenario ID prevented reuse"
+
+    separate_cache = work / "separate-optimization-cache"
+    separate_config = FULL_HORIZON | {"optimization cache directory": separate_cache.name}
+    assert run("separate-cache-cold", **separate_config) == cold
+    separate_entries = snapshot(separate_cache)
+    assert {entry.relative_to(separate_cache) for entry in separate_entries} == {
+        entry.relative_to(cache) for entry in initial
+    }
+    assert run("separate-cache-warm", **separate_config) == cold
+    assert snapshot(separate_cache) == separate_entries
+    assert snapshot() == initial, "The override wrote to the general cache directory"
+    assert not list(separate_cache.glob("cache_file_*.json"))
 
     damaged = next(iter(initial))
     damaged.write_bytes(damaged.read_bytes()[:-7])

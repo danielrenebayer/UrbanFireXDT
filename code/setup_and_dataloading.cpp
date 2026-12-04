@@ -443,6 +443,10 @@ bool configld::load_config_file(unsigned long scenario_id, string& filepath) {
                 string value = scenario_dict.get_value<string>();
                 Global::set_cache_dir_path( &value );
             }
+            else if ( element_name.compare("optimization cache directory") == 0 )
+            {
+                Global::set_optimization_cache_dir_path( scenario_dict.get_value<string>() );
+            }
             else if ( element_name.compare("surplus controller freq in ts")               == 0 )
             {   
                 unsigned int freq = scenario_dict.get_value<unsigned int>();
@@ -1816,6 +1820,7 @@ void configld::output_variable_values(std::ostream& current_outstream) {
     PRINT_VAR(Global::get_use_prices_time_series_ia());
     PRINT_VAR(global::structure_db_column_name_energy_prices);
     PRINT_VAR(Global::get_cache_dir_path());
+    PRINT_VAR(Global::get_optimization_cache_dir_path());
     // Control strategy settings
     current_outstream << "  Control strategy settings:\n";
     PRINT_ENUM_VAR(Global::get_controller_mode(), [](auto var){switch(var){case global::ControllerMode::RuleBased: return "RuleBased"; case global::ControllerMode::OptimizedWithPerfectForecast: return "OptimizedWithPerfectForecast"; default: return "";}});
