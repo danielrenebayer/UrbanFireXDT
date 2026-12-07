@@ -402,8 +402,8 @@ bool ControlUnit::is_expandable_with_hp() {
         if (
             get_annual_heat_demand_th_kWh() <= 0.0 ||
             (
-                Global::get_annual_heat_cons_lower_limit_fsac() >= 1.0 &&
-                get_annual_heat_demand_th_kWh() > Global::get_annual_heat_cons_lower_limit_fsac()
+                Global::get_annual_heat_cons_upper_limit_fsac() >= 1.0 &&
+                get_annual_heat_demand_th_kWh() > Global::get_annual_heat_cons_upper_limit_fsac()
             ) ||
             get_annual_heat_demand_th_kWh() < Global::get_annual_heat_cons_lower_limit_fsac()
         ) {
