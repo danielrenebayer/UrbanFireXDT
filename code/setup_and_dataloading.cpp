@@ -410,9 +410,13 @@ bool configld::load_config_file(unsigned long scenario_id, string& filepath) {
             {
                 Global::set_select_buildings_wg_heatd_only( scenario_dict.get_value<bool>() );
             }
-            else if ( element_name.compare("annual heat demand limit for selection") == 0 )
+            else if ( element_name.compare("annual heat consumption: lower limit for selection") == 0 )
             {
-                Global::set_annual_heat_demand_limit_fsac( scenario_dict.get_value<float>() );
+                Global::set_annual_heat_cons_lower_limit_fsac( scenario_dict.get_value<float>() );
+            }
+            else if ( element_name.compare("annual heat consumption: upper limit for selection") == 0 )
+            {
+                Global::set_annual_heat_cons_upper_limit_fsac( scenario_dict.get_value<float>() );
             }
             else if ( element_name.compare("expansion hp max total addition") == 0 )
             {
@@ -1840,7 +1844,8 @@ void configld::output_variable_values(std::ostream& current_outstream) {
     PRINT_ENUM_VAR(Global::get_cu_selection_mode_fca(),   [](auto var){switch(var){case global::CUSModeFCA::Uninitialized: return "Uninitialized"; case global::CUSModeFCA::OrderAsInData: return "OrderAsInData"; case global::CUSModeFCA::RandomSelection: return "RandomSelection"; case global::CUSModeFCA::BestSSR: return "BestSSR"; case global::CUSModeFCA::BestNPV: return "BestNPV"; case global::CUSModeFCA::UseList: return "Use List"; default: return "";}});
     PRINT_ENUM_VAR(Global::get_battery_power_computation_mode(), [](auto var){switch(var){case global::BatteryPowerComputationMode::AsDefinedByConfigVar: return "AsDefinedByConfigVar"; case global::BatteryPowerComputationMode::UseEOverPRatio: return "UseEOverPRatio"; default: return "";}});
     PRINT_ENUM_VAR(Global::get_battery_capacity_computation_mode(), [](auto var){switch(var){case global::BatteryCapacityComputationMode::Constant: return "Constant"; case global::BatteryCapacityComputationMode::BasedOnNominalPVPower: return "BasedOnNominalPVPower"; case global::BatteryCapacityComputationMode::BasedOnAnnualConsumption: return "BasedOnAnnualConsumption"; case global::BatteryCapacityComputationMode::Optimized: return "Optimized"; default: return "";}});
-    PRINT_VAR(Global::get_annual_heat_demand_limit_fsac());
+    PRINT_VAR(Global::get_annual_heat_cons_lower_limit_fsac());
+    PRINT_VAR(Global::get_annual_heat_cons_upper_limit_fsac());
     PRINT_VAR(Global::get_select_buildings_wg_heatd_only());
     PRINT_VAR(Global::get_break_sac_loop_if_limit_reached());
     PRINT_VAR(Global::get_select_only_residential_buildings());

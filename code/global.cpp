@@ -193,7 +193,8 @@ global::ControllerMode Global::controller_mode = global::ControllerMode::RuleBas
 global::ControllerBSGridChargingMode Global::controller_bs_grid_charging_mode = global::ControllerBSGridChargingMode::NoGridCharging;
 global::ControllerOptimizationTarget Global::controller_optimization_target = global::ControllerOptimizationTarget::ElectricityCosts;
 const std::set<unsigned long>* Global::cu_list_for_sac_planning = NULL;
-float Global::annual_heat_demand_limit_fsac  = -1;
+float Global::annual_heat_cons_lower_limit_fsac  =  0.0f;
+float Global::annual_heat_cons_upper_limit_fsac  = -1.0f;
 bool Global::select_buildings_wg_heatd_only  = false;
 bool Global::create_substation_output = true;
 bool Global::create_surplus_output      = false;
@@ -1277,15 +1278,26 @@ void Global::set_max_parallel_opti_vars(unsigned long value) {
         max_parallel_opti_vars = value;
     }
 }
-void Global::set_annual_heat_demand_limit_fsac(float value) {
+void Global::set_annual_heat_cons_lower_limit_fsac(float value) {
+    if (is_locked) {
+        cerr << "Variables cannot be set currently!" << endl;
+    } else {
+        if (value < 0.0) {
+            cerr << "Global variable annual_heat_cons_lower_limit_fsac cannot be set to value " << value << " ([0.0,inf) )" << endl;
+            return;
+        }
+        Global::annual_heat_cons_lower_limit_fsac = value;
+    }
+}
+void Global::set_annual_heat_cons_upper_limit_fsac(float value) {
     if (is_locked) {
         cerr << "Variables cannot be set currently!" << endl;
     } else {
         if (value < 1.0 && value != -1) {
-            cerr << "Global variable annual_heat_demand_limit_fsac cannot be set to value " << value << " (allowed range: -1 or [1,inf) )" << endl;
+            cerr << "Global variable annual_heat_cons_upper_limit_fsac cannot be set to value " << value << " (allowed range: -1 or [1,inf) )" << endl;
             return;
         }
-        Global::annual_heat_demand_limit_fsac = value;
+        Global::annual_heat_cons_upper_limit_fsac = value;
     }
 }
 void Global::set_select_buildings_wg_heatd_only(bool value) {
