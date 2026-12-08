@@ -1212,7 +1212,8 @@ bool ControlUnit::compute_next_value(unsigned long ts) {
                     future_ev_shiftable_maxE,  future_ev_shiftable_minE,  future_ev_maxP,
                     optimized_controller->get_future_bs_power_kW(),
                     optimized_controller->get_future_hp_power_kW(),
-                    optimized_controller->get_future_ev_power_kW()
+                    optimized_controller->get_future_ev_power_kW(),
+                    optimized_controller->get_command_offset()
                 );
             }
             // Check optimization return value
@@ -1224,9 +1225,9 @@ bool ControlUnit::compute_next_value(unsigned long ts) {
                     // return error ONLY if selected as a program option
                     return false;
                 } else {
-                    // Use value of the last optimization run if there is no new value and shift vector by one position.
+                    // Continue with the next command in the previous schedule.
                     // If the control commands received in this way have become invalid, the components themselves detect this and set the demand to a permissible value.
-                    optimized_controller->shiftVectorsByOnePlace();
+                    optimized_controller->advanceCommandSchedule();
                 }
             }
             // Process result of PV and/or BS sizing
@@ -1239,9 +1240,7 @@ bool ControlUnit::compute_next_value(unsigned long ts) {
             }
 
         } else {
-            // else (i.e., no opti executed in this position):
-            // just move the cache by one
-            optimized_controller->shiftVectorsByOnePlace();
+            optimized_controller->advanceCommandSchedule();
         }
 
         //
@@ -1249,22 +1248,22 @@ bool ControlUnit::compute_next_value(unsigned long ts) {
         if (has_sim_bs) {
             // TODO: Instead of this, implement minimum charge_from_grid_into_BS rule into the optimization model directly. Surplus controller right now not compatible with the optimized controller at all.
             // if (Global::get_surplus_controller_enabled()) {
-            //     sim_comp_bs->set_chargeRequest( optimized_controller->get_future_bs_power_kW()[0] + surplus::SurplusController::GetChargeRequestForUnit(this->get_unitID()) );
+            //     sim_comp_bs->set_chargeRequest( optimized_controller->get_current_bs_power_kW() + surplus::SurplusController::GetChargeRequestForUnit(this->get_unitID()) );
             // } else {
-            //     sim_comp_bs->set_chargeRequest( optimized_controller->get_future_bs_power_kW()[0] );
+            //     sim_comp_bs->set_chargeRequest( optimized_controller->get_current_bs_power_kW() );
             // }
-            sim_comp_bs->set_chargeRequest( optimized_controller->get_future_bs_power_kW()[0] );
+            sim_comp_bs->set_chargeRequest( optimized_controller->get_current_bs_power_kW() );
             
         }
         if (has_sim_hp) {
-            bool ret_val = sim_comp_hp->setDemandToGivenValue( optimized_controller->get_future_hp_power_kW()[0] );
+            bool ret_val = sim_comp_hp->setDemandToGivenValue( optimized_controller->get_current_hp_power_kW() );
             if (!ret_val) error_happend_during_cntrl_cmd_appl = true;
         }
         if (has_sim_cs) {
-            const std::vector<std::vector<double>>& ev_power_kW = optimized_controller->get_future_ev_power_kW();
             std::vector<double> ev_power_kW_this_ts;
-            for (unsigned int evIdx = 0; evIdx < n_cars; evIdx++)
-                ev_power_kW_this_ts.push_back( ev_power_kW[evIdx][0] );
+            ev_power_kW_this_ts.reserve(n_cars);
+            for (unsigned long evIdx = 0; evIdx < n_cars; evIdx++)
+                ev_power_kW_this_ts.push_back( optimized_controller->get_current_ev_power_kW(evIdx) );
             bool ret_val = sim_comp_cs->setDemandToGivenValues( ev_power_kW_this_ts );
             if (!ret_val) error_happend_during_cntrl_cmd_appl = true;
         }

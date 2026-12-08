@@ -9,6 +9,7 @@
 #define OPTIMIZATION_UNIT_GENERAL_HPP
 
 #include <algorithm>
+#include <cstddef>
 #include <list>
 #include <string>
 #include <vector>
@@ -28,6 +29,7 @@ struct OptimizationUnitState {
     std::vector<double> bs_power; 
     std::vector<double> hp_power;
     std::vector<std::vector<double>> ev_power;
+    std::size_t command_offset = 0;
 };
 
 
@@ -62,6 +64,14 @@ class BaseOptimizedController {
         std::list<double> optimal_pv_size_per_section_kW; ///< If the PV size should be optimized, this value contains the optimal PV size per section in kW
         double optimal_bs_size_kWh; ///< If the BS size should be optimized, this value contains the optimal BS size in kWh
 
+    private:
+        std::size_t command_offset = 0; ///< Zero-based offset into the command schedules between optimization updates.
+
+        /// Internal helper that reads the current command or returns zero when the schedule is exhausted.
+        double get_current_power_kW(const std::vector<double>& schedule) const {
+            return command_offset < schedule.size() ? schedule[command_offset] : 0.0;
+        }
+
     public:
         /**
          * Constructs a new object with 0.0-initialized vectors with length of parameter time_horizon
@@ -77,22 +87,37 @@ class BaseOptimizedController {
         virtual ~BaseOptimizedController() = default;
 
         /**
-         * Returns the optimized control for the heat pump for the next time steps in the time_horizon
-         * Attention: The returned object will be overwritten in future calls!
+         * Returns the heat pump schedule starting at the time step of the last successful updateController() call.
+         * A later controller update can overwrite the returned vector.
          */
         const std::vector<double>& get_future_hp_power_kW() { return hp_power; }
 
         /**
-         * Returns the optimized control for the battery storage for the next time steps in the time_horizon
-         * Attention: The returned object will be overwritten in future calls!
+         * Returns the battery schedule starting at the time step of the last successful updateController() call.
+         * A later controller update can overwrite the returned vector.
          */
         const std::vector<double>& get_future_bs_power_kW() { return bs_power; }
 
         /**
-         * Returns the optimized control for every EV for the next time steps in the time_horizon
-         * Attention: The returned object will be overwritten in future calls!
+         * Returns each EV schedule starting at the time step of the last successful updateController() call.
+         * A later controller update can overwrite the returned vectors.
          */
         const std::vector<std::vector<double>>& get_future_ev_power_kW() { return ev_power; }
+
+        /// Returns the current battery power command in kW, or zero when the schedule is exhausted.
+        double get_current_bs_power_kW() const { return get_current_power_kW(bs_power); }
+
+        /// Returns the current heat pump power command in kW, or zero when the schedule is exhausted.
+        double get_current_hp_power_kW() const { return get_current_power_kW(hp_power); }
+
+        /**
+         * Returns the current charging power command in kW, or zero when the schedule is exhausted.
+         * @param ev_index Zero-based index of the EV in this control unit.
+         */
+        double get_current_ev_power_kW(std::size_t ev_index) const { return get_current_power_kW(ev_power[ev_index]); }
+
+        /// Returns the current time step's offset in the schedules, capped at the schedule length.
+        std::size_t get_command_offset() const { return command_offset; }
 
         /**
          * Returns the optimal BS size in kWh if the BS size was also part of the optimization
@@ -112,6 +137,7 @@ class BaseOptimizedController {
             bs_power.assign(new_horizon, 0.0);
             hp_power.assign(new_horizon, 0.0);
             ev_power.assign(this->n_cars, std::vector<double>(new_horizon, 0.0));
+            command_offset = 0;
         }
 
 
@@ -124,6 +150,7 @@ class BaseOptimizedController {
             state.bs_power = bs_power;
             state.hp_power = hp_power;
             state.ev_power = ev_power;
+            state.command_offset = command_offset;
             return state;
         }
 
@@ -135,26 +162,22 @@ class BaseOptimizedController {
             bs_power = state.bs_power;
             hp_power = state.hp_power;
             ev_power = state.ev_power;
+            command_offset = state.command_offset;
         }
 
 
         /**
-         * Removes the first element, shifts the second one to the first place and so on and
-         * adds a 0.0 at the last place.
+         * Increments the command offset by one, up to the schedule length.
+         * At that limit, all current-command getters return zero.
          */
-        void shiftVectorsByOnePlace() {
-            std::move(bs_power.begin() + 1, bs_power.end(), bs_power.begin());
-            bs_power.back() = 0.0;
-            std::move(hp_power.begin() + 1, hp_power.end(), hp_power.begin());
-            hp_power.back() = 0.0;
-            for (unsigned int evIdx = 0; evIdx < n_cars; evIdx++) {
-                std::move(ev_power[evIdx].begin() + 1, ev_power[evIdx].end(), ev_power[evIdx].begin());
-                ev_power[evIdx].back() = 0.0;
-            }
+        void advanceCommandSchedule() {
+            if (command_offset < bs_power.size())
+                ++command_offset;
         }
 
         /**
          * @brief Loads or solves the optimization for the current horizon and stores its commands and sizing results.
+         * On success, the command schedule starts at ts and its first command is immediately current.
          * 
          * If parameter optimize_PV_size is set to true, the value of the parameter future_pv_generation_kW is ignored, and parameters total_PV_generation_per_section_kW and must be a valid reference.
          * Otherwise, the last two parameters are ignored.

@@ -9,6 +9,7 @@
 #ifndef __OUTPUT_H
 #define __OUTPUT_H
 
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <list>
@@ -162,6 +163,7 @@ namespace output {
      * This function is thread safe.
      * All parameters starting with "inp_" are the input parameters for the optimization as defined in BaseOptimizedController::updateController().
      * All parameters starting with "out_" denote the output parameters returned by the controller / optimization.
+     * The command offset selects the start of the output schedules within the stored plan.
      */
      void outputControlCommandDetails(
         unsigned long ts, unsigned long cuID, bool optimization_state_ok,
@@ -180,7 +182,8 @@ namespace output {
         const std::vector<const std::vector<double>*>* inp_future_ev_maxP,
         const std::vector<double>& out_future_bs_power_kW,
         const std::vector<double>& out_future_hp_power_kW,
-        const std::vector<std::vector<double>>& out_future_ev_power_kW
+        const std::vector<std::vector<double>>& out_future_ev_power_kW,
+        std::size_t command_offset
     );
 
     /**

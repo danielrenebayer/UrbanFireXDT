@@ -1,5 +1,6 @@
 #include "output.h"
 
+#include <algorithm>
 #include <atomic>
 #include <ctime>
 #include <filesystem>
@@ -561,12 +562,13 @@ void output::outputRuntimeInformation(long seconds_setup, long seconds_main_run)
 
 // Template function to serialize a vector
 template <typename T>
-std::string serializeVector(const std::vector<T>& vec) {
+std::string serializeVector(const std::vector<T>& vec, std::size_t offset = 0) {
     std::ostringstream voss;
     voss << "[";
+    const auto remaining = vec.size() - std::min(offset, vec.size());
     for (size_t i = 0; i < vec.size(); ++i) {
         if (i > 0) voss << ", ";
-        voss << vec[i];
+        voss << (i < remaining ? vec[offset + i] : T{});
     }
     voss << "]";
     return voss.str();
@@ -588,12 +590,12 @@ std::string serializeVectorOfVectors(const std::vector<const std::vector<T>*>* v
 
 // Template function to serialize a vector of vectors
 template <typename T>
-std::string serializeVectorOfVectorsB(const std::vector<std::vector<T>>& vec) {
+std::string serializeVectorOfVectorsB(const std::vector<std::vector<T>>& vec, std::size_t offset) {
     std::ostringstream voss;
     voss << "[";
     for (size_t i = 0; i < vec.size(); ++i) {
         if (i > 0) voss << ", ";
-        voss << serializeVector(vec[i]);
+        voss << serializeVector(vec[i], offset);
     }
     voss << "]";
     return voss.str();
@@ -616,7 +618,8 @@ void output::outputControlCommandDetails(
     const std::vector<const std::vector<double>*>* inp_future_ev_maxP,
     const std::vector<double>& out_future_bs_power_kW,
     const std::vector<double>& out_future_hp_power_kW,
-    const std::vector<std::vector<double>>& out_future_ev_power_kW
+    const std::vector<std::vector<double>>& out_future_ev_power_kW,
+    std::size_t command_offset
 ) {
     std::unique_lock lock(mtx_cu_details_ccmd); // secure access by using a mutex to prevent multiple parallel function calls
 
@@ -643,9 +646,9 @@ void output::outputControlCommandDetails(
     oss << "\"inp_future_ev_shiftable_maxE\": " << serializeVectorOfVectors(inp_future_ev_shiftable_maxE) << ", ";
     oss << "\"inp_future_ev_shiftable_minE\": " << serializeVectorOfVectors(inp_future_ev_shiftable_minE) << ", ";
     oss << "\"inp_future_ev_maxP\": " << serializeVectorOfVectors(inp_future_ev_maxP) << ", ";
-    oss << "\"out_future_bs_power_kW\": " << serializeVector(out_future_bs_power_kW) << ", ";
-    oss << "\"out_future_hp_power_kW\": " << serializeVector(out_future_hp_power_kW) << ", ";
-    oss << "\"out_future_ev_power_kW\": " << serializeVectorOfVectorsB<double>(out_future_ev_power_kW);
+    oss << "\"out_future_bs_power_kW\": " << serializeVector(out_future_bs_power_kW, command_offset) << ", ";
+    oss << "\"out_future_hp_power_kW\": " << serializeVector(out_future_hp_power_kW, command_offset) << ", ";
+    oss << "\"out_future_ev_power_kW\": " << serializeVectorOfVectorsB(out_future_ev_power_kW, command_offset);
     oss << "}";
 
     if (first_call) {

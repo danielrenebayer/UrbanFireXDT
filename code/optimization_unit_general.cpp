@@ -333,6 +333,7 @@ bool BaseOptimizedController::updateController(
             optimal_pv_size_per_section_kW = std::move(cached.pv_sizes);
         if (optimize_BS_size)
             optimal_bs_size_kWh = cached.battery_size;
+        command_offset = 0;
         return true;
     }
 
@@ -358,6 +359,7 @@ bool BaseOptimizedController::updateController(
             return false;
     }
 
+    command_offset = 0;
     if (settings.horizon == time_horizon) {
         saveCachedResult(path, inputs.data(), bs_power, hp_power, ev_power,
                          optimize_PV_size ? &optimal_pv_size_per_section_kW : nullptr,
