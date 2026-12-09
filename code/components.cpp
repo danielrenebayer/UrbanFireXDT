@@ -839,7 +839,7 @@ bool ComponentHP::setDemandToGivenValue(double new_demand_kW) {
     if (new_demand_kW > rated_power_kW) {
         if (new_demand_kW > rated_power_kW + epsilon_hp) {
             no_error = false;
-            std::cerr << "Warning in Component HP: requested demand of " << std::fixed << std::setprecision(3) << new_demand_kW << " kW exceeds rated power of " << std::fixed << std::setprecision(3) << rated_power_kW << " kW.\n" ;
+            //std::cerr << "Warning in Component HP: requested demand of " << std::fixed << std::setprecision(3) << new_demand_kW << " kW exceeds rated power of " << std::fixed << std::setprecision(3) << rated_power_kW << " kW.\n" ;
         }
         new_demand_kW = rated_power_kW;
     }
@@ -851,8 +851,8 @@ bool ComponentHP::setDemandToGivenValue(double new_demand_kW) {
     if (new_demand_kW > future_maxP_storage[0]) {
         if (new_demand_kW > future_maxP_storage[0] + epsilon_hp) {
             no_error = false;
-            std::cerr << "Warning in Component HP: Set demand is violating the upper power bound!\n";
-            std::cerr << "     new P = " << std::fixed << std::setprecision(3) << new_demand_kW << ", but upper limit = " << std::fixed << std::setprecision(3) << future_maxP_storage[0] << "\n";
+            //std::cerr << "Warning in Component HP: Set demand is violating the upper power bound!\n";
+            //std::cerr << "     new P = " << std::fixed << std::setprecision(3) << new_demand_kW << ", but upper limit = " << std::fixed << std::setprecision(3) << future_maxP_storage[0] << "\n";
         }
         //
         new_demand_kW = future_maxP_storage[0];
@@ -860,8 +860,8 @@ bool ComponentHP::setDemandToGivenValue(double new_demand_kW) {
     } else if (new_demand_kW < future_minP_storage[0]) {
         if (new_demand_kW < future_minP_storage[0] - epsilon_hp) {
             no_error = false;
-            std::cerr << "Warning in Component HP: Set demand is violating the lower power bound!\n";
-            std::cerr << "     new P = " << std::fixed << std::setprecision(3) << new_demand_kW << ", but lower limit = " << std::fixed << std::setprecision(3) << future_minP_storage[0] << "\n";
+            //std::cerr << "Warning in Component HP: Set demand is violating the lower power bound!\n";
+            //std::cerr << "     new P = " << std::fixed << std::setprecision(3) << new_demand_kW << ", but lower limit = " << std::fixed << std::setprecision(3) << future_minP_storage[0] << "\n";
         }
         //
         new_demand_kW = future_minP_storage[0];
@@ -870,8 +870,8 @@ bool ComponentHP::setDemandToGivenValue(double new_demand_kW) {
     if (e > future_maxE_storage[0]) {
         if (e > future_maxE_storage[0] + epsilon_hp) {
             no_error = false;
-            std::cerr << "Warning in Component HP: Set demand (" << std::fixed << std::setprecision(3) << new_demand_kW << " kW) is violating the upper energy consumption bound!\n";
-            std::cerr << "     new E = " << std::fixed << std::setprecision(3) << e << ", but upper limit = " << std::fixed << std::setprecision(3) << future_maxE_storage[0] << "\n";
+            //std::cerr << "Warning in Component HP: Set demand (" << std::fixed << std::setprecision(3) << new_demand_kW << " kW) is violating the upper energy consumption bound!\n";
+            //std::cerr << "     new E = " << std::fixed << std::setprecision(3) << e << ", but upper limit = " << std::fixed << std::setprecision(3) << future_maxE_storage[0] << "\n";
         }
         // set new_total_e to the upper limit
         e = future_maxE_storage[0];
@@ -880,8 +880,8 @@ bool ComponentHP::setDemandToGivenValue(double new_demand_kW) {
     } else if (e < future_minE_storage[0]) {
         if (e < future_minE_storage[0] - epsilon_hp) {
             no_error = false;
-            std::cerr << "Warning in Component HP: Set demand (" << std::fixed << std::setprecision(3) << new_demand_kW << " kW) is violating the lower energy consumption bound!\n";
-            std::cerr << "     new E = " << std::fixed << std::setprecision(3) << e << ", but lower limit = " << std::fixed << std::setprecision(3) << future_minE_storage[0] << "\n";
+            //std::cerr << "Warning in Component HP: Set demand (" << std::fixed << std::setprecision(3) << new_demand_kW << " kW) is violating the lower energy consumption bound!\n";
+            //std::cerr << "     new E = " << std::fixed << std::setprecision(3) << e << ", but lower limit = " << std::fixed << std::setprecision(3) << future_minE_storage[0] << "\n";
         }
         // set new_total_e to the lower limit
         e = future_minE_storage[0];
@@ -1758,7 +1758,7 @@ bool EVFSM::setDemandToGivenValue(double new_demand_kW) {
     if (new_total_e > prec_vec_of_maxE[current_ts-1]) {
         if (new_total_e > prec_vec_of_maxE[current_ts-1] + epsilon_ev) {
             no_error = false;
-            std::cerr << "Warning in EVFSM: Set demand (" << std::fixed << std::setprecision(3) << new_demand_kW << " kW) is violating the upper bound for carID " << carID << " at time step " << current_ts << "!";
+            //std::cerr << "Warning in EVFSM: Set demand (" << std::fixed << std::setprecision(3) << new_demand_kW << " kW) is violating the upper bound for carID " << carID << " at time step " << current_ts << "!";
         }
         e = prec_vec_of_maxE[current_ts-1] - sum_of_E_charged_home_kWh;
         new_demand_kW = e / Global::get_time_step_size_in_h();
@@ -1766,7 +1766,7 @@ bool EVFSM::setDemandToGivenValue(double new_demand_kW) {
     } else if (new_total_e < prec_vec_of_minE[current_ts-1]) {
         if (new_total_e < prec_vec_of_minE[current_ts-1] - epsilon_ev) {
             no_error = false;
-            std::cerr << "Warning in EVFSM: Set demand (" << std::fixed << std::setprecision(3) << new_demand_kW << " kW) is violating the lower bound for carID " << carID << " at time step " << current_ts << "!";
+            //std::cerr << "Warning in EVFSM: Set demand (" << std::fixed << std::setprecision(3) << new_demand_kW << " kW) is violating the lower bound for carID " << carID << " at time step " << current_ts << "!";
         }
         e = prec_vec_of_minE[current_ts-1] - sum_of_E_charged_home_kWh;
         new_demand_kW = e / Global::get_time_step_size_in_h();
