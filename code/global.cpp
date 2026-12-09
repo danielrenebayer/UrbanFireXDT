@@ -121,6 +121,7 @@ uint Global::n_threads            = 3;
 bool Global::work_stealing        = false;
 bool Global::stop_on_cc_err       = false;
 bool Global::read_and_write_optimization_cache = false;
+double Global::optimization_mem_limit_gb = 0.0;
 struct tm* Global::ts_start_tm    = NULL;
 struct tm* Global::ts_end_tm      = NULL;
 unsigned int Global::tsteps_per_hour = 1;
@@ -643,6 +644,15 @@ void Global::set_read_and_write_optimization_cache(bool value) {
         cerr << "Global variable read_and_write_optimization_cache cannot be set at the moment!" << endl;
     } else {
         Global::read_and_write_optimization_cache = value;
+    }
+}
+void Global::set_optimization_mem_limit_gb(double limit_gb) {
+    if (is_locked) {
+        cerr << "Global variable optimization_mem_limit_gb cannot be set at the moment!" << endl;
+    } else if (!std::isfinite(limit_gb) || limit_gb < 0.0) {
+        cerr << "Global variable optimization_mem_limit_gb requires a finite, nonnegative value." << endl;
+    } else {
+        optimization_mem_limit_gb = limit_gb;
     }
 }
 void Global::set_ts_start_tm(struct tm* ts_start_tm) {

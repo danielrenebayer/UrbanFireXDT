@@ -3,6 +3,7 @@
 #include <string>
 #include <sstream>
 #include <chrono>
+#include <cmath>
 #include <limits>
 //#include <format> // not available for GCC !!!
 #include <cstdio>
@@ -73,6 +74,9 @@ int main(int argc, char* argv[]) {
         ("repetitions,r", bpopts::value<uint>(),    "Number of times the simulation should be repeated - only useful if random variables are used. Modifies the behavior of the 'seed' option.")
         ("stop-on-cc-err,e",                        "Stop simulation execution if an computation error occurs inside an optimization-based controller in any control unit.")
         ("read-and-write-optimization-cache",       "Enable reading and writing optimization results in the disk cache. Disabled by default.")
+#if USE_GUROBI && !USE_OR_TOOLS
+        ("optimization-mem-limit", bpopts::value<double>(), "Total Gurobi memory budget in GB across simulation workers. Omit for no application-imposed limit.")
+#endif
         ("n_threads,n",   bpopts::value<uint>()->default_value(3),    "Number of working threads. Defaults to 3. If all tasks should be done by the main thread, set this value to 0. If there is only one working thread, the concept is useless, as the main thread will wait for the workers to finish and does not do anything by itself.")
         ("work-stealing",                           "Enables work stealing between the worker threads if multiple threads are used.")
         ("max-parallel-opti-vars", bpopts::value<unsigned long>(), "The maximum number of optimization variables that will be called in parallel. Only effective if multiple threads are used. Due to algorithmic constraints, the maximum can be exceeded if there is a building with multiple EVs. See implementation for details.")
@@ -127,6 +131,16 @@ int main(int argc, char* argv[]) {
 		Global::set_stop_on_cc_err(false);
     }
     Global::set_read_and_write_optimization_cache(opts_vals.count("read-and-write-optimization-cache") > 0);
+#if USE_GUROBI && !USE_OR_TOOLS
+    if (opts_vals.count("optimization-mem-limit") > 0) {
+        const double limit_gb = opts_vals["optimization-mem-limit"].as<double>();
+        if (!std::isfinite(limit_gb) || limit_gb <= 0.0) {
+            cerr << "--optimization-mem-limit requires a positive finite number of GB." << endl;
+            return 1;
+        }
+        Global::set_optimization_mem_limit_gb(limit_gb);
+    }
+#endif
     if (opts_vals.count("n_threads") > 0) {
         unsigned int n_threads = opts_vals["n_threads"].as<uint>();
         Global::set_n_threads( n_threads );
@@ -331,11 +345,13 @@ int main(int argc, char* argv[]) {
     // - multiple times, if param. vari. is selected
     //
     StatusOutput::start_status_updater_thread();
-    if (!simulation::runCompleteSimulation(expansion_matrix_rel_freq, expansion_matrix_abs_freq, scenario_id)) {
+    const bool simulation_succeeded = simulation::runCompleteSimulation(
+        expansion_matrix_rel_freq, expansion_matrix_abs_freq, scenario_id);
+    StatusOutput::stop_status_updater_thread();
+    if (!simulation_succeeded) {
         cerr << "Error during simulation run!" << endl;
         return 3;
     }
-    StatusOutput::stop_status_updater_thread();
 
     // get time for time measurement and send first values to the file
     auto t3 = std::chrono::system_clock::now();

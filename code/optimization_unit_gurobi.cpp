@@ -1,8 +1,12 @@
 #include "optimization_unit_gurobi.hpp"
 
+#include <algorithm>
+#include <condition_variable>
+#include <iostream>
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <syncstream>
 #include <utility>
 
 #include "global.h"
@@ -14,24 +18,63 @@ namespace {
 // Gurobi requires environment creation and destruction to be serialized.
 std::mutex gurobi_environment_mutex;
 
-class GurobiThreadEnvironment {
+class GurobiEnvironment {
     std::unique_ptr<GRBEnv> environment;
 
 public:
-    GurobiThreadEnvironment() {
+    explicit GurobiEnvironment(std::optional<double> memory_limit_gb = std::nullopt) {
         const std::lock_guard lock(gurobi_environment_mutex);
         auto new_environment = std::make_unique<GRBEnv>(true);
         new_environment->set(GRB_IntParam_OutputFlag, 0);
+        new_environment->set(GRB_IntParam_Threads, 1);
+        if (memory_limit_gb)
+            new_environment->set(GRB_DoubleParam_MemLimit, *memory_limit_gb);
         new_environment->start();
         environment = std::move(new_environment);
     }
 
-    ~GurobiThreadEnvironment() {
+    ~GurobiEnvironment() {
         const std::lock_guard lock(gurobi_environment_mutex);
         environment.reset();
     }
 
     GRBEnv& get() const { return *environment; }
+};
+
+std::mutex gurobi_memory_mutex;
+std::condition_variable gurobi_memory_available;
+unsigned int reserved_memory_shares = 0;
+unsigned int waiting_memory_retries = 0;
+
+class GurobiMemoryReservation {
+    const unsigned int shares;
+
+public:
+    GurobiMemoryReservation(unsigned int shares, unsigned int total_shares) : shares(shares) {
+        std::unique_lock lock(gurobi_memory_mutex);
+        const bool retry = shares > 1;
+        if (retry)
+            ++waiting_memory_retries;
+        gurobi_memory_available.wait(lock, [&] {
+            // Let larger retries collect free shares before admitting new solves.
+            return reserved_memory_shares <= total_shares - shares &&
+                   (retry || waiting_memory_retries == 0);
+        });
+        reserved_memory_shares += shares;
+        if (retry && --waiting_memory_retries == 0)
+            gurobi_memory_available.notify_all();
+    }
+
+    GurobiMemoryReservation(const GurobiMemoryReservation&) = delete;
+    GurobiMemoryReservation& operator=(const GurobiMemoryReservation&) = delete;
+
+    ~GurobiMemoryReservation() {
+        {
+            const std::lock_guard lock(gurobi_memory_mutex);
+            reserved_memory_shares -= shares;
+        }
+        gurobi_memory_available.notify_all();
+    }
 };
 }
 
@@ -48,10 +91,10 @@ const std::string& GurobiLPController::solverCacheVersion() const {
 bool GurobiLPController::solve(
     const SolverSettings& settings,
     const unsigned long ts,
-    double max_p_bs_kW,
-    double max_e_bs_kWh,
+    double initial_max_p_bs_kW,
+    double initial_max_e_bs_kWh,
     double max_p_cs_kW,
-    double current_bs_charge_kWh,
+    double initial_bs_charge_kWh,
     const std::vector<float>& future_resid_demand_kW,
     const std::vector<double>& future_pv_generation_kW,
     const std::vector<double>& future_hp_shiftable_maxP,
@@ -67,10 +110,11 @@ bool GurobiLPController::solve(
     const std::list<double>* max_PV_power_per_section_kWp
 )
 {
-    try {
-        // Reuse the environment on this thread across solves, including with work stealing.
-        thread_local GurobiThreadEnvironment environment;
-        GRBModel model(environment.get());
+    auto solve_once = [&](GRBEnv& environment) {
+        double max_p_bs_kW = initial_max_p_bs_kW;
+        double max_e_bs_kWh = initial_max_e_bs_kWh;
+        double current_bs_charge_kWh = initial_bs_charge_kWh;
+        GRBModel model(environment);
         // only use the dual simplex (method=1), as barrier based methods lead to memory problems in a paralized setting
         model.set(GRB_IntParam_Method, 1);
         // create the variables
@@ -406,14 +450,43 @@ bool GurobiLPController::solve(
         if (optimize_BS_size)
             optimal_bs_size_kWh = battery_size;
 
-    } catch (GRBException e) {
+        return true;
+    };
+
+    try {
+        const double total_memory_gb = Global::get_optimization_mem_limit_gb();
+        if (total_memory_gb <= 0.0) {
+            // Reuse the environment on this thread across unlimited solves.
+            thread_local GurobiEnvironment environment;
+            return solve_once(environment.get());
+        }
+
+        const unsigned int total_shares = std::max(1U, Global::get_n_threads());
+        for (const unsigned int multiplier : {1U, 3U, 5U}) {
+            const unsigned int shares = std::min(multiplier, total_shares);
+            const double attempt_limit_gb = total_memory_gb * (static_cast<double>(shares) / total_shares);
+            try {
+                const GurobiMemoryReservation reservation(shares, total_shares);
+                // Release the model and environment before giving their shares back.
+                const GurobiEnvironment environment(attempt_limit_gb);
+                return solve_once(environment.get());
+            } catch (const GRBException& error) {
+                if (error.getErrorCode() != GRB_ERROR_OUT_OF_MEMORY)
+                    throw;
+                const bool can_retry = shares < total_shares && multiplier < 5;
+                std::osyncstream(std::cerr) << "Gurobi ran out of memory for control unit " << controlUnitID
+                    << " at timestep " << ts << " with " << attempt_limit_gb << " GB."
+                    << (can_retry ? " Waiting for memory to retry.\n" : "\n");
+                if (!can_retry)
+                    throw;
+            }
+        }
+    } catch (const GRBException& e) {
         std::cerr << "Error during optimization (code = " << e.getErrorCode() << ") with message:" << std::endl;
         std::cerr << e.getMessage() << std::endl;
-        return false;
     } catch (...) {
         std::cerr << "Unknown exception during the optimization!" << std::endl;
-        return false;
     }
-    return true;
+    return false;
 }
 

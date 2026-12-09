@@ -104,6 +104,15 @@ This simulation can be used in two ways:
 
 For both versions, examples can be found in the `test` folder.
 
+For Gurobi builds, `--optimization-mem-limit 12 --n_threads 6` gives concurrent
+optimizations a shared 12 GB budget for Gurobi allocations (1 GB = 10⁹ bytes). Each solve starts with
+one worker's share (2 GB in this example). If Gurobi runs out of memory, the solve
+waits for enough budget to become available and restarts at three times its share
+(6 GB), then at five times its share (10 GB) if needed. Each attempt is capped
+at the total budget. If the last attempt runs out of memory, the simulation handles
+it as an optimization error. With `--n_threads 0`, the main thread starts with
+the full budget. Each solve uses one Gurobi thread, even when the option is omitted.
+
 
 <!-- First steps -->
 ## First steps
