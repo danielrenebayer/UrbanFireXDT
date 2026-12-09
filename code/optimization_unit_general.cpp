@@ -189,6 +189,7 @@ void saveCachedResult(const fs::path& path, std::string_view inputs,
     fs::remove(temporary_path, error);
 }
 
+std::atomic<unsigned long> read_cache_files{0};
 std::atomic<unsigned long> optimization_calls{0};
 std::atomic<unsigned long> current_optimization_vars{0};
 std::mutex optimization_vars_mutex;
@@ -220,6 +221,10 @@ public:
         optimization_vars_available.notify_all();
     }
 };
+}
+
+unsigned long BaseOptimizedController::getCacheReadCount() {
+    return read_cache_files;
 }
 
 unsigned long BaseOptimizedController::getOptimizationCallCount() {
@@ -334,6 +339,7 @@ bool BaseOptimizedController::updateController(
         if (optimize_BS_size)
             optimal_bs_size_kWh = cached.battery_size;
         command_offset = 0;
+        read_cache_files++;
         return true;
     }
 

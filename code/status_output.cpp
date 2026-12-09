@@ -106,6 +106,8 @@ void StatusOutput::status_updater() {
                 current_status += to_string( BaseOptimizedController::getCurrentOptimizationVariableCount() );
                 current_status += " parallel optimization variables";
             }
+            current_status += ", Number of cache reads = ";
+            current_status += std::to_string( BaseOptimizedController::getCacheReadCount() );
             current_status += "\r";
             //
             ofstream ofs("/tmp/simulation-status.txt", std::ofstream::out);
