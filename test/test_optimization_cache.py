@@ -21,7 +21,7 @@ def check_cache(binary, work):
     (work / "expansion_scenarios").symlink_to(TEST_DIR / "test-config/expansion_scenarios")
     cache = work / "cache"
 
-    def run(name, **changes):
+    def run(name, *, enable_cache=True, **changes):
         selected = scenario | {"ev data path": str(TEST_DIR / "test-data/ev-data_v2")} | changes
         output = work / name
         config = work / f"{name}.json"
@@ -31,10 +31,11 @@ def check_cache(binary, work):
             "cache directory": str(cache),
         }
         config.write_text(json.dumps({"Default Scenario Values": defaults, "Scenarios": [selected]}))
+        cache_args = ["--read-and-write-optimization-cache"] if enable_cache else []
         completed = subprocess.run(
             [str(binary), "--config", str(config), "--seed", "1234", "--ccmd-output", "all",
              "--n_threads", "3", "--max-parallel-opti-vars", "200", "--stop-on-cc-err",
-             str(selected["id"])],
+             *cache_args, str(selected["id"])],
             cwd=work, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=60,
         )
         assert completed.returncode == 0, completed.stdout
@@ -49,7 +50,11 @@ def check_cache(binary, work):
             for entry in root.glob("optimization-results/*/*.bin.gz")
         }
 
+    uncached = run("full-uncached", enable_cache=False, **FULL_HORIZON)
+    assert not (cache / "optimization-results").exists(), "Caching occurred without the flag"
+
     cold = run("full-cold", **FULL_HORIZON)
+    assert cold == uncached
     initial = snapshot()
     assert len(initial) == 2 and all(entry.name.startswith("1-") for entry in initial)
     assert run("full-warm", **FULL_HORIZON) == cold
@@ -72,6 +77,8 @@ def check_cache(binary, work):
     damaged = next(iter(initial))
     damaged.write_bytes(damaged.read_bytes()[:-7])
     damaged_entries = snapshot()
+    assert run("full-uncached-with-existing-cache", enable_cache=False, **FULL_HORIZON) == cold
+    assert snapshot() == damaged_entries, "A run without the flag updated the existing cache"
     assert run("full-repaired", **FULL_HORIZON) == cold
     repaired = snapshot()
     assert repaired.keys() == damaged_entries.keys()

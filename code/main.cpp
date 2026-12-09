@@ -72,6 +72,7 @@ int main(int argc, char* argv[]) {
         ("scenario", bpopts::value<unsigned long>(),"ID of the scenario that should be used, regardless of parameter variation is selected or not")
         ("repetitions,r", bpopts::value<uint>(),    "Number of times the simulation should be repeated - only useful if random variables are used. Modifies the behavior of the 'seed' option.")
         ("stop-on-cc-err,e",                        "Stop simulation execution if an computation error occurs inside an optimization-based controller in any control unit.")
+        ("read-and-write-optimization-cache",       "Enable reading and writing optimization results in the disk cache. Disabled by default.")
         ("n_threads,n",   bpopts::value<uint>()->default_value(3),    "Number of working threads. Defaults to 3. If all tasks should be done by the main thread, set this value to 0. If there is only one working thread, the concept is useless, as the main thread will wait for the workers to finish and does not do anything by itself.")
         ("work-stealing",                           "Enables work stealing between the worker threads if multiple threads are used.")
         ("max-parallel-opti-vars", bpopts::value<unsigned long>(), "The maximum number of optimization variables that will be called in parallel. Only effective if multiple threads are used. Due to algorithmic constraints, the maximum can be exceeded if there is a building with multiple EVs. See implementation for details.")
@@ -125,6 +126,7 @@ int main(int argc, char* argv[]) {
     } else {
 		Global::set_stop_on_cc_err(false);
     }
+    Global::set_read_and_write_optimization_cache(opts_vals.count("read-and-write-optimization-cache") > 0);
     if (opts_vals.count("n_threads") > 0) {
         unsigned int n_threads = opts_vals["n_threads"].as<uint>();
         Global::set_n_threads( n_threads );

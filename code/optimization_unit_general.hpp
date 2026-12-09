@@ -176,7 +176,8 @@ class BaseOptimizedController {
         }
 
         /**
-         * @brief Loads or solves the optimization for the current horizon and stores its commands and sizing results.
+         * @brief Solves the optimization for the current horizon and stores its commands and sizing results.
+         * Uses the persistent cache when --read-and-write-optimization-cache is enabled.
          * On success, the command schedule starts at ts and its first command is immediately current.
          * 
          * If parameter optimize_PV_size is set to true, the value of the parameter future_pv_generation_kW is ignored, and parameters total_PV_generation_per_section_kW and must be a valid reference.

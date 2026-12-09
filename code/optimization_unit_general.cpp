@@ -285,62 +285,66 @@ bool BaseOptimizedController::updateController(
         }
     }
 
+    const bool cache_enabled = Global::get_read_and_write_optimization_cache();
     BinaryInputs inputs;
-    inputs.append(cache_version);
-    inputs.append(solverCacheVersion());
-    inputs.append(std::uint64_t(controlUnitID));
-    inputs.append(std::uint64_t(ts));
-    inputs.append(std::uint64_t(settings.horizon));
-    inputs.append(std::uint64_t(n_cars));
-    inputs.append(max_p_bs_kW);
-    inputs.append(max_e_bs_kWh);
-    inputs.append(max_p_cs_kW);
-    inputs.append(current_bs_charge_kWh);
-    inputs.append(future_resid_demand_kW);
-    inputs.append(future_pv_generation_kW);
-    inputs.append(future_hp_shiftable_maxP);
-    inputs.append(future_hp_shiftable_minP);
-    inputs.append(future_hp_shiftable_maxE);
-    inputs.append(future_hp_shiftable_minE);
-    inputs.append(future_ev_shiftable_maxE);
-    inputs.append(future_ev_shiftable_minE);
-    inputs.append(future_ev_maxP);
-    inputs.append(std::uint8_t(optimize_PV_size));
-    inputs.append(std::uint8_t(optimize_BS_size));
-    inputs.append(total_PV_generation_per_section_kW);
-    inputs.append(max_PV_power_per_section_kWp);
-    inputs.append(settings.time_step_hours);
-    inputs.append(settings.battery_self_discharge);
-    inputs.append(settings.battery_efficiency_in);
-    inputs.append(settings.battery_efficiency_out);
-    inputs.append(settings.battery_energy_to_power_ratio);
-    inputs.append(std::int32_t(settings.grid_charging_mode));
-    inputs.append(std::int32_t(settings.objective));
-    inputs.append(settings.feed_in_tariff);
-    inputs.append(settings.annuity_factor);
-    inputs.append(settings.pv_installation_cost);
-    inputs.append(settings.battery_installation_cost);
-    inputs.append(settings.grid_demand_coefficients);
+    fs::path cache_path;
+    if (cache_enabled) {
+        inputs.append(cache_version);
+        inputs.append(solverCacheVersion());
+        inputs.append(std::uint64_t(controlUnitID));
+        inputs.append(std::uint64_t(ts));
+        inputs.append(std::uint64_t(settings.horizon));
+        inputs.append(std::uint64_t(n_cars));
+        inputs.append(max_p_bs_kW);
+        inputs.append(max_e_bs_kWh);
+        inputs.append(max_p_cs_kW);
+        inputs.append(current_bs_charge_kWh);
+        inputs.append(future_resid_demand_kW);
+        inputs.append(future_pv_generation_kW);
+        inputs.append(future_hp_shiftable_maxP);
+        inputs.append(future_hp_shiftable_minP);
+        inputs.append(future_hp_shiftable_maxE);
+        inputs.append(future_hp_shiftable_minE);
+        inputs.append(future_ev_shiftable_maxE);
+        inputs.append(future_ev_shiftable_minE);
+        inputs.append(future_ev_maxP);
+        inputs.append(std::uint8_t(optimize_PV_size));
+        inputs.append(std::uint8_t(optimize_BS_size));
+        inputs.append(total_PV_generation_per_section_kW);
+        inputs.append(max_PV_power_per_section_kWp);
+        inputs.append(settings.time_step_hours);
+        inputs.append(settings.battery_self_discharge);
+        inputs.append(settings.battery_efficiency_in);
+        inputs.append(settings.battery_efficiency_out);
+        inputs.append(settings.battery_energy_to_power_ratio);
+        inputs.append(std::int32_t(settings.grid_charging_mode));
+        inputs.append(std::int32_t(settings.objective));
+        inputs.append(settings.feed_in_tariff);
+        inputs.append(settings.annuity_factor);
+        inputs.append(settings.pv_installation_cost);
+        inputs.append(settings.battery_installation_cost);
+        inputs.append(settings.grid_demand_coefficients);
 
-    const boost::uuids::name_generator_sha1 hash(boost::uuids::ns::url());
-    const auto key = boost::uuids::to_string(hash(inputs.data().data(), inputs.data().size()));
-    const auto path = fs::path(Global::get_optimization_cache_dir_path()) / "optimization-results" /
-        std::to_string(controlUnitID) / (std::to_string(ts) + "-" + key + ".bin.gz");
+        const boost::uuids::name_generator_sha1 hash(boost::uuids::ns::url());
+        const auto key = boost::uuids::to_string(hash(inputs.data().data(), inputs.data().size()));
+        cache_path = fs::path(Global::get_optimization_cache_dir_path()) / "optimization-results" /
+            std::to_string(controlUnitID) / (std::to_string(ts) + "-" + key + ".bin.gz");
 
-    const auto n_pv_sections = optimize_PV_size ? total_PV_generation_per_section_kW->size() : 0;
-    CachedResult cached;
-    if (settings.horizon == time_horizon &&
-        loadCachedResult(path, inputs.data(), time_horizon, n_cars, n_pv_sections, optimize_BS_size, cached)) {
-        bs_power = std::move(cached.commands.bs_power);
-        hp_power = std::move(cached.commands.hp_power);
-        ev_power = std::move(cached.commands.ev_power);
-        if (optimize_PV_size)
-            optimal_pv_size_per_section_kW = std::move(cached.pv_sizes);
-        if (optimize_BS_size)
-            optimal_bs_size_kWh = cached.battery_size;
-        command_offset = 0;
-        read_cache_files++;
-        return true;
+        const auto n_pv_sections = optimize_PV_size ? total_PV_generation_per_section_kW->size() : 0;
+        CachedResult cached;
+        if (settings.horizon == time_horizon &&
+            loadCachedResult(cache_path, inputs.data(), time_horizon, n_cars, n_pv_sections, optimize_BS_size, cached)) {
+            bs_power = std::move(cached.commands.bs_power);
+            hp_power = std::move(cached.commands.hp_power);
+            ev_power = std::move(cached.commands.ev_power);
+            if (optimize_PV_size)
+                optimal_pv_size_per_section_kW = std::move(cached.pv_sizes);
+            if (optimize_BS_size)
+                optimal_bs_size_kWh = cached.battery_size;
+            command_offset = 0;
+            read_cache_files++;
+            return true;
+        }
     }
 
     const unsigned long horizon = settings.horizon;
@@ -366,8 +370,8 @@ bool BaseOptimizedController::updateController(
     }
 
     command_offset = 0;
-    if (settings.horizon == time_horizon) {
-        saveCachedResult(path, inputs.data(), bs_power, hp_power, ev_power,
+    if (cache_enabled && settings.horizon == time_horizon) {
+        saveCachedResult(cache_path, inputs.data(), bs_power, hp_power, ev_power,
                          optimize_PV_size ? &optimal_pv_size_per_section_kW : nullptr,
                          optimize_BS_size ? &optimal_bs_size_kWh : nullptr);
     }

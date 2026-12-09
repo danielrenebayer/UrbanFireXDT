@@ -235,6 +235,7 @@ class Global {
         static uint get_n_threads()            { return n_threads;      }
         static bool get_work_stealing()        { return work_stealing;  } ///< True, if work stealing is selected between the running worker threads
         static bool get_stop_on_cc_err()       { return stop_on_cc_err; } ///< Stores the value of command line option 'stop_on_cc_err'. True, if the simulation execution should be stopped on if an computation error occurs inside an optimization-based controller in any control unit.
+        static bool get_read_and_write_optimization_cache() { return read_and_write_optimization_cache; }
         static struct tm* get_ts_start_tm()    { return ts_start_tm;    }
         static struct tm* get_ts_end_tm()      { return ts_end_tm;    }
         static unsigned int  get_tsteps_per_hour()       { return tsteps_per_hour;       }
@@ -344,6 +345,7 @@ class Global {
         static void set_n_threads(unsigned int value);
         static void set_work_stealing(bool value);
         static void set_stop_on_cc_err(bool value);
+        static void set_read_and_write_optimization_cache(bool value);
         static void set_ts_start_tm(struct tm* ts_start_tm);
         static void set_ts_end_tm(struct tm* ts_end_tm);
         static void set_tsteps_per_hour(int tsteps_per_hour);
@@ -450,6 +452,7 @@ class Global {
         static unsigned int n_threads;     ///< Number of parallel threads
         static bool work_stealing;
         static bool stop_on_cc_err;
+        static bool read_and_write_optimization_cache;
         static struct tm* ts_start_tm;     ///< struct tm of the start date
         static struct tm* ts_end_tm;       ///< struct tm of the end date
         static unsigned int  tsteps_per_hour;        ///< Time steps per hour in the simulation (and the data!)
