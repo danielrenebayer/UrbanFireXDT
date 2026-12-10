@@ -388,7 +388,16 @@ bool ControlUnit::is_expandable_with_pv() {
         }
     }
 
-    return is_expandable_with_pv_cache;
+    if (is_expandable_with_pv_cache) {
+        // Check, if PV can be instantiated with at least one section
+        return 0 < ComponentPV::GetNumberOfUsableSectionsPerLocation(
+            Global::get_exp_pv_kWp_per_m2(),
+            Global::get_exp_pv_min_kWp_roof_sec(),
+            locationID
+        );
+    } else {
+        return false;
+    }
 }
 
 bool ControlUnit::is_expandable_with_hp() {
