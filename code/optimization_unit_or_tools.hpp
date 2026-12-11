@@ -400,7 +400,8 @@ class ORToolsLPController : public BaseOptimizedController {
         //
         // Get the results and store them in the output reference
         for (unsigned int t = 0; t < T; t++) {
-            bs_power[t] = p_bs_in_kW[t]->solution_value() - p_bs_out_kW[t]->solution_value();
+            bs_power_in_kW[t] = p_bs_in_kW[t]->solution_value();
+            bs_power_out_kW[t] = p_bs_out_kW[t]->solution_value();
             hp_power[t] = p_hp_kW[t]->solution_value();
             for (unsigned long evIdx = 0; evIdx < n_cars; evIdx++) {
                 ev_power[evIdx][t] = p_ev_kW[evIdx][t]->solution_value();

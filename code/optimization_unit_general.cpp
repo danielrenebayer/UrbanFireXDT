@@ -23,7 +23,7 @@ namespace {
 namespace fs = std::filesystem;
 
 // Bump this when the binary layout or the optimization formulation changes.
-constexpr std::string_view cache_version = "UrbanFireXDT optimization cache v1";
+constexpr std::string_view cache_version = "UrbanFireXDT optimization cache v2";
 
 class BinaryInputs {
     std::string bytes;
@@ -124,7 +124,9 @@ bool loadCachedResult(const fs::path& path, std::string_view inputs, unsigned lo
         commands.resize(horizon);
         return readBytes(file.get(), commands.data(), commands.size() * sizeof(double));
     };
-    if (!readCommands(result.commands.bs_power) || !readCommands(result.commands.hp_power))
+    if (!readCommands(result.commands.bs_power_in_kW) ||
+        !readCommands(result.commands.bs_power_out_kW) ||
+        !readCommands(result.commands.hp_power))
         return false;
     result.commands.ev_power.resize(n_cars);
     for (auto& commands : result.commands.ev_power) {
@@ -145,7 +147,8 @@ bool loadCachedResult(const fs::path& path, std::string_view inputs, unsigned lo
 }
 
 void saveCachedResult(const fs::path& path, std::string_view inputs,
-                      const std::vector<double>& bs_power, const std::vector<double>& hp_power,
+                      const std::vector<double>& bs_power_in_kW, const std::vector<double>& bs_power_out_kW,
+                      const std::vector<double>& hp_power,
                       const std::vector<std::vector<double>>& ev_power, const std::list<double>* pv_sizes,
                       const double* battery_size) {
     std::error_code error;
@@ -169,7 +172,7 @@ void saveCachedResult(const fs::path& path, std::string_view inputs,
         return writeBytes(file.get(), commands.data(), commands.size() * sizeof(double));
     };
     bool written = writeBytes(file.get(), inputs.data(), inputs.size()) &&
-        writeCommands(bs_power) && writeCommands(hp_power);
+        writeCommands(bs_power_in_kW) && writeCommands(bs_power_out_kW) && writeCommands(hp_power);
     for (const auto& commands : ev_power)
         written = written && writeCommands(commands);
     if (pv_sizes != nullptr) {
@@ -233,6 +236,12 @@ unsigned long BaseOptimizedController::getOptimizationCallCount() {
 
 unsigned long BaseOptimizedController::getCurrentOptimizationVariableCount() {
     return current_optimization_vars;
+}
+
+void BaseOptimizedController::updateNetBatteryPower() {
+    bs_power.resize(bs_power_in_kW.size());
+    std::transform(bs_power_in_kW.begin(), bs_power_in_kW.end(), bs_power_out_kW.begin(),
+                   bs_power.begin(), [](double charge, double discharge) { return charge - discharge; });
 }
 
 bool BaseOptimizedController::updateController(
@@ -334,7 +343,9 @@ bool BaseOptimizedController::updateController(
         CachedResult cached;
         if (settings.horizon == time_horizon &&
             loadCachedResult(cache_path, inputs.data(), time_horizon, n_cars, n_pv_sections, optimize_BS_size, cached)) {
-            bs_power = std::move(cached.commands.bs_power);
+            bs_power_in_kW = std::move(cached.commands.bs_power_in_kW);
+            bs_power_out_kW = std::move(cached.commands.bs_power_out_kW);
+            updateNetBatteryPower();
             hp_power = std::move(cached.commands.hp_power);
             ev_power = std::move(cached.commands.ev_power);
             if (optimize_PV_size)
@@ -369,9 +380,10 @@ bool BaseOptimizedController::updateController(
             return false;
     }
 
+    updateNetBatteryPower();
     command_offset = 0;
     if (cache_enabled && settings.horizon == time_horizon) {
-        saveCachedResult(cache_path, inputs.data(), bs_power, hp_power, ev_power,
+        saveCachedResult(cache_path, inputs.data(), bs_power_in_kW, bs_power_out_kW, hp_power, ev_power,
                          optimize_PV_size ? &optimal_pv_size_per_section_kW : nullptr,
                          optimize_BS_size ? &optimal_bs_size_kWh : nullptr);
     }

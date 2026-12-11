@@ -422,13 +422,15 @@ bool GurobiLPController::solve(
         //
         // Keep the previous schedule available if Gurobi throws while reading the new solution.
         OptimizationUnitState result;
-        result.bs_power.reserve(T);
+        result.bs_power_in_kW.reserve(T);
+        result.bs_power_out_kW.reserve(T);
         result.hp_power.reserve(T);
         result.ev_power.resize(n_cars);
         for (auto& schedule : result.ev_power)
             schedule.reserve(T);
         for (unsigned int t = 0; t < T; t++) {
-            result.bs_power.push_back(p_bs_in_kW[t].get(GRB_DoubleAttr_X) - p_bs_out_kW[t].get(GRB_DoubleAttr_X));
+            result.bs_power_in_kW.push_back(p_bs_in_kW[t].get(GRB_DoubleAttr_X));
+            result.bs_power_out_kW.push_back(p_bs_out_kW[t].get(GRB_DoubleAttr_X));
             result.hp_power.push_back(p_hp_kW[t].get(GRB_DoubleAttr_X));
             for (unsigned long evIdx = 0; evIdx < n_cars; evIdx++) {
                 result.ev_power[evIdx].push_back(p_ev_kW[evIdx][t].get(GRB_DoubleAttr_X));
@@ -442,7 +444,8 @@ bool GurobiLPController::solve(
         const double battery_size = optimize_BS_size ? dim_bs_E_kWh.value().get(GRB_DoubleAttr_X) : 0.0;
         model.terminate();
 
-        bs_power = std::move(result.bs_power);
+        bs_power_in_kW = std::move(result.bs_power_in_kW);
+        bs_power_out_kW = std::move(result.bs_power_out_kW);
         hp_power = std::move(result.hp_power);
         ev_power = std::move(result.ev_power);
         if (optimize_PV_size)

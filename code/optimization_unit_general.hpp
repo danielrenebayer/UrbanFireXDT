@@ -26,7 +26,9 @@ namespace global {
  * that need to be preserved during save/restore operations.
  */
 struct OptimizationUnitState {
-    std::vector<double> bs_power; 
+    std::vector<double> bs_power;
+    std::vector<double> bs_power_in_kW;
+    std::vector<double> bs_power_out_kW;
     std::vector<double> hp_power;
     std::vector<std::vector<double>> ev_power;
     std::size_t command_offset = 0;
@@ -58,7 +60,9 @@ class BaseOptimizedController {
         const unsigned long controlUnitID; ///< ID of the connected control unit
         const unsigned long n_cars; ///< Number of EVs with the given control unit as home place
         unsigned long time_horizon;
-        std::vector<double> bs_power; ///< The battery storage power for every time step in the time horizon
+        std::vector<double> bs_power; ///< Net battery power (charge minus discharge) per time step in kW
+        std::vector<double> bs_power_in_kW; ///< Battery charging power per time step in kW
+        std::vector<double> bs_power_out_kW; ///< Battery discharging power per time step in kW
         std::vector<double> hp_power; ///< The heat pump power for every time step in the time horizon
         std::vector<std::vector<double>> ev_power; ///< The charging power per EV (index 0) for every time step (index 1) in the time horizon
         std::list<double> optimal_pv_size_per_section_kW; ///< If the PV size should be optimized, this value contains the optimal PV size per section in kW
@@ -66,6 +70,8 @@ class BaseOptimizedController {
 
     private:
         std::size_t command_offset = 0; ///< Zero-based offset into the command schedules between optimization updates.
+
+        void updateNetBatteryPower();
 
         /// Internal helper that reads the current command or returns zero when the schedule is exhausted.
         double get_current_power_kW(const std::vector<double>& schedule) const {
@@ -77,9 +83,10 @@ class BaseOptimizedController {
          * Constructs a new object with 0.0-initialized vectors with length of parameter time_horizon
          */
         BaseOptimizedController(unsigned long cuID, unsigned int time_horizon, unsigned long n_cars) :
-            controlUnitID(cuID), n_cars(n_cars), bs_power(time_horizon, 0.0), hp_power(time_horizon, 0.0)
+            controlUnitID(cuID), n_cars(n_cars), time_horizon(time_horizon),
+            bs_power(time_horizon, 0.0), bs_power_in_kW(time_horizon, 0.0),
+            bs_power_out_kW(time_horizon, 0.0), hp_power(time_horizon, 0.0)
         {
-            this->time_horizon = time_horizon;
             ev_power.assign(n_cars, std::vector<double>(time_horizon, 0.0));
             optimal_bs_size_kWh = 0.0;
         }
@@ -135,6 +142,8 @@ class BaseOptimizedController {
         void reset(unsigned int new_horizon) {
             this->time_horizon = new_horizon;
             bs_power.assign(new_horizon, 0.0);
+            bs_power_in_kW.assign(new_horizon, 0.0);
+            bs_power_out_kW.assign(new_horizon, 0.0);
             hp_power.assign(new_horizon, 0.0);
             ev_power.assign(this->n_cars, std::vector<double>(new_horizon, 0.0));
             command_offset = 0;
@@ -148,6 +157,8 @@ class BaseOptimizedController {
         OptimizationUnitState saveInternalState() const {
             OptimizationUnitState state;
             state.bs_power = bs_power;
+            state.bs_power_in_kW = bs_power_in_kW;
+            state.bs_power_out_kW = bs_power_out_kW;
             state.hp_power = hp_power;
             state.ev_power = ev_power;
             state.command_offset = command_offset;
@@ -160,6 +171,8 @@ class BaseOptimizedController {
          */
         void restoreInternalState(const OptimizationUnitState& state) {
             bs_power = state.bs_power;
+            bs_power_in_kW = state.bs_power_in_kW;
+            bs_power_out_kW = state.bs_power_out_kW;
             hp_power = state.hp_power;
             ev_power = state.ev_power;
             command_offset = state.command_offset;
