@@ -246,6 +246,25 @@ ComponentPV::ComponentPV(float kWp_per_m2, float min_kWp_sec, float max_kWp_sec,
     set_horizon_in_ts( Global::get_control_horizon_in_ts() );
 }
 
+unsigned long ComponentPV::GetNumberOfUsableSectionsPerLocation(float kWp_per_m2, float min_kWp_sec, unsigned long locationID) {
+    unsigned long n_usable_sections = 0;
+    auto& roof_section_vec = global::roof_section_orientations[locationID];
+    // iterate over all roof sections
+    // get all orientations and areas per roof section
+    for (auto& section_tuple : roof_section_vec) {
+        float       section_roof_area   = section_tuple.first;
+        // compute the kWp of this area and decide whether to use it or not
+        float section_kWp = section_roof_area * kWp_per_m2;
+        if (section_kWp < min_kWp_sec) {
+            // ignore this section
+            continue;
+        } else {
+            n_usable_sections++;
+        }
+    }
+    return n_usable_sections;
+}
+
 float ComponentPV::get_generation_at_ts_kW(unsigned long ts) const {
     if (ts <= 0 || ts > Global::get_n_timesteps()) {
         return 0.0;

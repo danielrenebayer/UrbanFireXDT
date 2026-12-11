@@ -302,6 +302,11 @@ class ComponentPV : public BaseComponent {
          * This method updates the PV size per section, according to the given list. The order must be the ssame as it is in the internal variable roof_sections.
          */
         void set_kWp_per_section(const std::list<double>& new_values);
+        // static methods
+        /**
+         * Returns the number of usable selections for a rooftop PV installation for a given location, assuming the current parameters for min/max selection and kWp per roof area
+         */
+        static unsigned long GetNumberOfUsableSectionsPerLocation(float kWp_per_m2, float min_kWp_sec, unsigned long locationID);
     private:
         // constant members
         std::vector<RoofSectionPV> roof_sections;
