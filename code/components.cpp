@@ -729,12 +729,6 @@ ComponentHP::ComponentHP(const ControlUnit* connected_unit, float annual_econs_k
       yearly_electricity_consumption_kWh(annual_econs_kWh),
       scaling_factor(annual_econs_kWh/1000.0f)
 {
-    // initialize the unshiftable load storage
-    future_maxP_storage.clear();
-    future_minP_storage.clear();
-    future_maxP_storage.resize( Global::get_control_horizon_in_ts(), 0.0);
-    future_minP_storage.resize( Global::get_control_horizon_in_ts(), 0.0);
-
     // select heat pump profile static or random
     size_t this_hp_profile_idx;
     if (Global::get_exp_profile_mode() == global::ExpansionProfileAllocationMode::AsInData) {
@@ -774,6 +768,13 @@ ComponentHP::ComponentHP(const ControlUnit* connected_unit, float annual_econs_k
         if (np > rated_power_kW)
             rated_power_kW = np;
     }
+
+    // initialize the unshiftable load storage
+    future_maxP_storage.clear();
+    future_minP_storage.clear();
+    future_maxP_storage.resize( Global::get_control_horizon_in_ts(), rated_power_kW);
+    future_minP_storage.resize( Global::get_control_horizon_in_ts(), 0.0);
+
 #ifdef ADD_METHOD_ACCESS_PROTECTION_VARS
     state_s1 = false;
 #endif
@@ -783,7 +784,7 @@ void ComponentHP::set_horizon_in_ts(unsigned int new_horizon) {
     BaseComponentSemiFlexible::set_horizon_in_ts(new_horizon);
     future_maxP_storage.clear();
     future_minP_storage.clear();
-    future_maxP_storage.resize(new_horizon, 0.0);
+    future_maxP_storage.resize(new_horizon, rated_power_kW);
     future_minP_storage.resize(new_horizon, 0.0);
 }
 
@@ -797,13 +798,79 @@ void ComponentHP::computeNextInternalState(unsigned long ts) {
 #endif
     //
     unsigned long tsID = ts - 1;
+    unsigned long horizon = Global::get_control_horizon_in_ts();
+    // Common calculation for both energy profiles
+    const auto remaining_energy = [
+        scale = scaling_factor,
+        consumed = total_consumption_kWh
+    ](double profile_value) {
+        return std::max(profile_value * scale - consumed, 0.0);
+    };
+    // Calculate minimum energy profile: right shift
+    const size_t n_zeros = Global::get_hp_flexibility_in_ts() > tsID
+        ? std::min(horizon, Global::get_hp_flexibility_in_ts() - tsID)
+        : 0;
+
+    const size_t start = tsID > Global::get_hp_flexibility_in_ts()
+        ? tsID - Global::get_hp_flexibility_in_ts()
+        : 0;
+
+    const size_t count = std::min(
+        horizon - n_zeros,
+        Global::get_n_timesteps() - start
+    );
+
+    // Initial time steps without available profile data
+    auto min_end = std::fill_n(
+        future_minE_storage.begin(),
+        n_zeros,
+        0.0
+    );
+
+    // Regular profile calculation
+    min_end = std::transform(
+        profile_cumsum + start,
+        profile_cumsum + start + count,
+        min_end,
+        remaining_energy
+    );
+
+    // Remaining positions beyond the profile
+    if (min_end != future_minE_storage.end()) {
+        std::fill(
+            min_end,
+            future_minE_storage.end(),
+            *(min_end - 1)
+        );
+    }
+
+    // Calculate maximum energy profile: left shift
+    const size_t available = std::min(horizon, Global::get_n_timesteps() - tsID);
+    const size_t advance = std::min((unsigned long) Global::get_hp_flexibility_in_ts(), available - 1);
+
+    auto max_end = std::transform(
+        profile_cumsum + tsID + advance,
+        profile_cumsum + tsID + available,
+        future_maxE_storage.begin(),
+        remaining_energy
+    );
+
+    // Repeat the last available upper energy bound
+    std::fill(
+        max_end,
+        future_maxE_storage.end(),
+        *(max_end - 1)
+    );
+/*
+// -- OLD VERSION:
+    //
     // compute variables for future min/max consumption and information on not-shiftable consumption
     double last_known_maxE_val = 0.0;
     double last_known_minE_val = 0.0;
     for (size_t tOffset = 0; tOffset < Global::get_control_horizon_in_ts(); tOffset++) {
-        // power
-        future_maxP_storage[tOffset] = rated_power_kW;
-        future_minP_storage[tOffset] = 0.0;
+        // power --> as not modeled as a variable aspect, it is only defined in ComponentHP::set_horizon_in_ts()
+        // future_maxP_storage[tOffset] = rated_power_kW;
+        // future_minP_storage[tOffset] = 0.0;
         // energy
         // for min profile -> right shift
         if (tsID + tOffset < Global::get_hp_flexibility_in_ts()) {
@@ -836,6 +903,7 @@ void ComponentHP::computeNextInternalState(unsigned long ts) {
             future_maxE_storage[tOffset] = last_known_maxE_val;
         }
     }
+*/
     // in the end, min and max profiles must come to the same point
     unsigned long last_tOffset = Global::get_control_horizon_in_ts() - 1;
     if (last_tOffset + ts >= Global::get_n_timesteps()) {
@@ -1599,7 +1667,7 @@ void EVFSM::preprocessTourInformation() {
         prec_vec_of_driving_distance_km[tsID] = cumsum_driving_distance_km;
     }
     // Update prec_vec_of_minE / maxE until the end of (without sampling what will happen)
-    for (unsigned long ts = Global::get_last_timestep() + 1; ts < Global::get_n_timesteps(); ts++) {
+    for (unsigned long ts = Global::get_last_timestep() + 1; ts <= Global::get_n_timesteps(); ts++) {
         prec_vec_of_minE.at(ts-1) = last_minE_value;
         prec_vec_of_maxE.at(ts-1) = last_maxE_value;
         prec_vec_of_states.at(ts-1) = current_state;
@@ -1715,7 +1783,7 @@ void EVFSM::setCarStateForTimeStep(unsigned long ts) {
     // Remove energy from the battery if car is driving
     if (current_state == EVState::Driving) {
         double prev_SOE = battery->get_SOE();
-        battery->set_chargeRequest(-prec_vec_of_curr_BS_E_cons_kWh[tsID]);
+        battery->set_chargeRequest(-prec_vec_of_curr_BS_E_cons_kWh[tsID]/Global::get_time_step_size_in_h());
         battery->calculateActions();
         if (battery->get_SOE() <= 0.0) {
             // This amount has to be charged anywhere on the way
