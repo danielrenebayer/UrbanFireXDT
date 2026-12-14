@@ -1757,6 +1757,52 @@ void EVFSM::setCarStateForTimeStep(unsigned long ts) {
     sum_of_driving_distance_km = prec_vec_of_driving_distance_km[tsID];
     current_P_kW = 0.0;
     // set inherited variables for semi-flexible component
+    //  -- New version with vectorization
+    const size_t horizon = Global::get_control_horizon_in_ts();
+    const size_t n_valid = std::min(
+        horizon, Global::get_n_timesteps() - tsID
+    );
+    const double E_charged = sum_of_E_charged_home_kWh;
+    const auto calc_remaining_E = [E_charged](double E) {
+        return std::max(E - E_charged, 0.0);
+    };
+    std::transform(
+        prec_vec_of_maxE.begin() + tsID,
+        prec_vec_of_maxE.begin() + tsID + n_valid,
+        future_maxE_storage.begin(),
+        calc_remaining_E
+    );
+    std::transform(
+        prec_vec_of_minE.begin() + tsID,
+        prec_vec_of_minE.begin() + tsID + n_valid,
+        future_minE_storage.begin(),
+        calc_remaining_E
+    );
+    std::copy_n(
+        prec_vec_of_maxP_kW.begin() + tsID,
+        n_valid,
+        future_maxP_storage.begin()
+    );
+    // Extend last known values beyond the simulation horizon
+    if (n_valid < horizon) {
+        std::fill_n(
+            future_maxE_storage.begin() + n_valid,
+            horizon - n_valid,
+            future_maxE_storage[n_valid - 1]
+        );
+        std::fill_n(
+            future_minE_storage.begin() + n_valid,
+            horizon - n_valid,
+            future_minE_storage[n_valid - 1]
+        );
+        std::fill_n(
+            future_maxP_storage.begin() + n_valid,
+            horizon - n_valid,
+            future_maxP_storage[n_valid - 1]
+        );
+    }
+/*
+// OLD VERSION / not vectorized
     double last_known_maxE_val = 0.0;
     double last_known_minE_val = 0.0;
     double last_known_maxP_val = 0.0;
@@ -1775,6 +1821,8 @@ void EVFSM::setCarStateForTimeStep(unsigned long ts) {
         future_minE_storage[tOffset] = last_known_minE_val;
         future_maxP_storage[tOffset] = last_known_maxP_val;
     }
+*/
+    //
     // in the end (of the complete simulation span), min and max profiles must come to the same point
     unsigned long last_tOffset = Global::get_control_horizon_in_ts() - 1;
     if (last_tOffset + ts >= Global::get_n_timesteps()) {
