@@ -127,7 +127,7 @@ void RoofSectionPV::update_section_kWp(float new_kWp) {
 // ----------------------------- //
 
 ComponentPV::ComponentPV(float kWp, unsigned long locationID)
-    : total_kWp(kWp)
+    : total_kWp(kWp), cache_calculated_prior_to_ts(0)
 {
     /*
      *
@@ -174,6 +174,7 @@ ComponentPV::ComponentPV(float kWp, unsigned long locationID)
 }
 
 ComponentPV::ComponentPV(float kWp_per_m2, float min_kWp_sec, float max_kWp_sec, float max_kWp_unit, unsigned long locationID)
+    : cache_calculated_prior_to_ts(0)
 {
     /*
      *
@@ -325,17 +326,27 @@ std::list<double> ComponentPV::get_kWp_per_section() const {
 }
 
 void ComponentPV::calculateCurrentFeedin(unsigned long ts) {
-    currentGeneration_kW = 0.0;
-    for (RoofSectionPV& section : roof_sections)
-        currentGeneration_kW += section.get_generation_at_ts_kW(ts);
+    const unsigned int horizon = Global::get_control_horizon_in_ts();
+    if (future_generation_kW.size() != horizon) {
+        set_horizon_in_ts(horizon);
+    }
+
+    size_t cached = 0;
+    // Reuse the overlapping suffix only when ts is inside the previous forecast.
+    if (ts < cache_calculated_prior_to_ts && cache_calculated_prior_to_ts - ts <= horizon) {
+        cached = cache_calculated_prior_to_ts - ts;
+        std::shift_left(future_generation_kW.begin(), future_generation_kW.end(), horizon - cached);
+    }
+    for (size_t tOffset = cached; tOffset < horizon; ++tOffset) {
+        future_generation_kW[tOffset] = get_generation_at_ts_kW(ts + tOffset);
+    }
+    cache_calculated_prior_to_ts = ts + horizon;
+
+    currentGeneration_kW = horizon == 0 ? get_generation_at_ts_kW(ts) : static_cast<float>(future_generation_kW.front());
     // compute total generation
     double e = Global::get_time_step_size_in_h() * currentGeneration_kW;
     generation_cumsum_total_kWh += e;
     generation_cumsum_cweek_kWh += e;
-    // update future generation vector
-    for (size_t tOffset = 0; tOffset < Global::get_control_horizon_in_ts(); tOffset++) {
-        future_generation_kW[tOffset] = get_generation_at_ts_kW(ts + tOffset); // get_generation_at_ts_kW() returns 0.0 if outside data
-    }
 }
 
 void ComponentPV::resetWeeklyCounter() {
@@ -343,6 +354,7 @@ void ComponentPV::resetWeeklyCounter() {
 }
 
 void ComponentPV::resetInternalState() {
+    cache_calculated_prior_to_ts = 0;
     generation_cumsum_total_kWh = 0.0;
     generation_cumsum_cweek_kWh = 0.0;
     currentGeneration_kW = 0.0;
@@ -359,6 +371,7 @@ ComponentStateVariant ComponentPV::saveInternalState() const {
 void ComponentPV::restoreInternalState(const ComponentStateVariant& state) {
     try {
         const PVComponentState& pv_state = std::get<PVComponentState>(state);
+        cache_calculated_prior_to_ts = 0;
         currentGeneration_kW = pv_state.currentGeneration_kW;
         generation_cumsum_total_kWh = pv_state.generation_cumsum_total_kWh;
         generation_cumsum_cweek_kWh = pv_state.generation_cumsum_cweek_kWh;
@@ -368,11 +381,13 @@ void ComponentPV::restoreInternalState(const ComponentStateVariant& state) {
 }
 
 void ComponentPV::set_horizon_in_ts(unsigned int new_horizon) {
+    cache_calculated_prior_to_ts = 0;
     future_generation_kW.clear();
     future_generation_kW.resize(new_horizon, 0.0);
 }
 
 void ComponentPV::set_kWp_per_section(const std::list<double>& new_values) {
+    cache_calculated_prior_to_ts = 0;
     total_kWp = 0.0;
     auto it = new_values.begin();
     for (RoofSectionPV& section : roof_sections) {

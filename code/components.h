@@ -315,6 +315,7 @@ class ComponentPV : public BaseComponent {
         // member variables that can change over time
         float currentGeneration_kW;
         std::vector<double> future_generation_kW; ///< Internal storage of the object that is outputted by ComponentPV::get_future_generation_kW(), only required that we do not need to reserve / allocate a new vector with every call
+        unsigned long cache_calculated_prior_to_ts; ///< Exclusive end of the cached PV forecast. Zero means the cache is empty.
         double generation_cumsum_total_kWh; ///< Total generation over the complete simulation run
         double generation_cumsum_cweek_kWh; ///< Generation of energy starting at the beginning of the current week
 };
