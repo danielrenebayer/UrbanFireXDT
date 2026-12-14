@@ -21,9 +21,12 @@ ifeq ($(findstring USE_GUROBI,$(MACROS)),USE_GUROBI)
 ifeq ($(GUROBI_PATH),)
 $(error Variable GUROBI_PATH has not been set. Please define this variable in a file called makefile_local.)
 endif
+ifeq ($(GUROBI_VERSION),)
+$(error Variable GUROBI_LOCAL_VERSION has not been set. Please define this variable in a file called makefile_local.)
+endif
 	# Set variables
 	FILES += optimization_unit_gurobi.cpp
-	GUROBI_LIBS = -lgurobi_c++ -lgurobi110 -lm
+	GUROBI_LIBS = -lgurobi_c++ -lgurobi$(GUROBI_VERSION) -lm
 	GUROBI_INCLUDE_PATH = $(GUROBI_PATH)/include/
 	GUROBI_LIB_PATH = $(GUROBI_PATH)/lib/
 	OPTIMIZATION_OPTIONS = -I$(GUROBI_INCLUDE_PATH) -L$(GUROBI_LIB_PATH) $(GUROBI_LIBS)
@@ -50,7 +53,7 @@ directories:
 all: debug opti
 
 opti: directories
-	$(CC) $(FILES) -o $(OUTPUT_DIR)/simulation-opti $(FLAGS) -O3 $(MACROS) $(LIBS) $(OPTIMIZATION_OPTIONS)
+	$(CC) $(FILES) -o $(OUTPUT_DIR)/simulation-opti $(FLAGS) -O3 -march=native -fopt-info-vec-optimized=vectorization.log $(MACROS) $(LIBS) $(OPTIMIZATION_OPTIONS)
 
 verbose_debug: directories
 	$(CC) $(FILES) -o $(OUTPUT_DIR)/simulation-dbg $(FLAGS) $(FLAGS_EXTRA) $(MACROS) -g -D DEBUG -D ADD_METHOD_ACCESS_PROTECTION_VARS -D DEBUG_EXTRA_OUTPUT $(LIBS) $(OPTIMIZATION_OPTIONS)
