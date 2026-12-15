@@ -1,5 +1,6 @@
 bin/
 code/makefile_local
+code/vectorization.log
 config/
 cpp-test/
 test/test-output/S*
