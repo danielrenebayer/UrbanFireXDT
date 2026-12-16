@@ -404,9 +404,18 @@ bool simulation::runSimulationForAllVariations(const unsigned long scenario_id, 
                 } else if (var_name_and_val.first.compare("expansion BS initial SOC") == 0) {
                     std::cerr << "This is not implemented!" << std::endl;
 
-                } else if (var_name_and_val.first.compare("control horizont in ts") == 0) {
-                    ControlUnit::ChangeControlHorizonInTS( (uint) (var_name_and_val.second) );
-                    cParamVals.control_horizon_in_ts     = (uint) (var_name_and_val.second);
+                } else if (var_name_and_val.first == "control horizon in ts" || var_name_and_val.first == "control horizont in ts") {
+                    if (var_name_and_val.second < 1) {
+                        std::cerr << "Control horizon must contain at least one timestep." << std::endl;
+                        return false;
+                    }
+                    // The solver and the forecast buffers must use the same horizon.
+                    const auto horizon = static_cast<unsigned int>(var_name_and_val.second);
+                    Global::UnlockAllVariables();
+                    Global::set_control_horizon_in_ts(horizon);
+                    Global::LockAllVariables();
+                    ControlUnit::ChangeControlHorizonInTS(horizon);
+                    cParamVals.control_horizon_in_ts     = horizon;
                     cParamVals.control_horizon_in_ts_set = true;
 
                 } else if (var_name_and_val.first.compare("control update freq in ts") == 0) {
