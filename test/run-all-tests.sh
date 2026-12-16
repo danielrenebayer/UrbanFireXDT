@@ -63,8 +63,21 @@ echo -e "-- Simulation runs finished --"
 echo -e "------------------------------\n"
 
 # 2. compare results with verified output
-output_error=0
-for di in $dirs_to_compare; do
+compare_output() {
+    local di=$1
+    case "$di" in
+        S0009|S0010|S0011)
+            # Multiple optimal schedules can yield the same cost per unit.
+            local file
+            for file in expansion-matrix-abs-values.csv expansion-per-cu.csv "no param vari/parameter-settings.csv"; do
+                diff -q "test-output/$di/$file" "test-output-verified/$di/$file" || return 1
+            done
+            python3 compare-costs.py "test-output/$di/no param vari/metrics-per-cu.csv" \
+                                     "test-output-verified/$di/no param vari/metrics-per-cu.csv"
+            return
+            ;;
+    esac
+
     #
     # Sort the file ST1-AllCUs-ts.csv, as the output can be mixed up due to parallelization
     find test-output/$di -name ST1-AllCUs-ts.csv -type f -exec sh -c '
@@ -81,9 +94,10 @@ for file; do
     #
     # Do the main diff task (but ignore ST1-AllCUs-ts.csv)
     diff -rq --exclude=build_and_run_info.txt --exclude=runtime-information.csv --exclude=ST1-AllCUs-ts.csv --exclude=ev-details.csv --exclude=parameter-settings-general.txt test-output/$di test-output-verified/$di
-    #
-    # check if dirs are the same, if yes, return value is 0
-    if (( $? != 0 )); then
+}
+
+for di in $dirs_to_compare; do
+    if ! compare_output "$di"; then
         echo -e "\n\033[01;31mERROR for scenario $di: outputs do not match!\033[0m\n"
         output_error=1
     fi
