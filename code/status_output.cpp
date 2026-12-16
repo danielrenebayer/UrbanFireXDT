@@ -132,7 +132,8 @@ void StatusOutput::status_updater() {
 }
 
 void StatusOutput::start_status_updater_thread() {
-    if (!running) {
+    // start thread only when Controller Mode is set to optimization
+    if (!running && Global::get_controller_mode() == global::ControllerMode::OptimizedWithPerfectForecast) {
         running = true;
         updater_thread = std::thread(status_updater);
     }
