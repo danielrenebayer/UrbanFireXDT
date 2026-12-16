@@ -230,8 +230,9 @@ class ORToolsLPController : public BaseOptimizedController {
             // Case A: Battery charging from grid allowed
             for (unsigned int t = 0; t < T; t++) {
                 const std::string tstr = to_string(t);
-                double resid_minus_pv_kW = future_resid_demand_kW[t] - future_pv_generation_kW[t]; // i.e. local balance at time step t
-                MPConstraint* const c = model->MakeRowConstraint(-resid_minus_pv_kW, -resid_minus_pv_kW, "CU Power Balance " + tstr);
+                MPConstraint* const c = model->MakeRowConstraint(0.0, 0.0, "CU Power Balance " + tstr);
+                c->SetCoefficient(p_resid_eq1[t], 1.0);
+                c->SetCoefficient(p_pv_eq2[t],   -1.0);
                 c->SetCoefficient(p_bs_in_kW[t],  1.0);
                 c->SetCoefficient(p_bs_out_kW[t],-1.0);
                 c->SetCoefficient(p_hp_kW[t],     1.0);
